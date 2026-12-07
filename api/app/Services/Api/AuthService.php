@@ -603,6 +603,8 @@ class AuthService
             $company->phone_number = $request->phone;
             $company->email = $request->email;
             $company->status = 1;
+            $company->allow_guest_checkout = true;
+            $company->stock_tracking_enabled = false;
 
             $referralService = app(ReferralService::class);
             if ($request->filled('referral_code')) {

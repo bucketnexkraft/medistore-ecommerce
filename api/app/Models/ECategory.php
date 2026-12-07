@@ -21,6 +21,26 @@ class ECategory extends Model
         'status' => 'boolean',
     ];
 
+    public function catalogCategories()
+    {
+        return $this->hasMany(Category::class, 'e_category_id');
+    }
+
+    public function catalogBrands()
+    {
+        return $this->hasMany(Brand::class, 'e_category_id');
+    }
+
+    public function catalogUnits()
+    {
+        return $this->hasMany(Unit::class, 'e_category_id');
+    }
+
+    public function catalogProducts()
+    {
+        return $this->hasMany(Product::class, 'e_category_id');
+    }
+
     public function sectionPresets(): BelongsToMany
     {
         return $this->belongsToMany(

@@ -69,6 +69,8 @@ export default function Invoices({ forcedType = "" }) {
   const [printListLoading, setPrintListLoading] = useState(false);
   const [allowInvoiceDeleteFeature, setAllowInvoiceDeleteFeature] =
     useState(false);
+  const [stockInEnabled, setStockInEnabled] = useState(false);
+  const [stockOutEnabled, setStockOutEnabled] = useState(false);
 
   // Add payment drawer states
   const [paymentDrawerOpen, setPaymentDrawerOpen] = useState(false);
@@ -197,6 +199,12 @@ export default function Invoices({ forcedType = "" }) {
       const deletePreference = assignedPreferences.find(
         (preference) => preference.code === "ftr_allow_invoice_delete"
       );
+      const stockInPreference = assignedPreferences.find(
+        (preference) => preference.code === "ftr_stock_in"
+      );
+      const stockOutPreference = assignedPreferences.find(
+        (preference) => preference.code === "ftr_stock_out"
+      );
 
       const isAllowed =
         typeof result?.data?.allow_invoice_delete !== "undefined"
@@ -204,9 +212,13 @@ export default function Invoices({ forcedType = "" }) {
           : Boolean(deletePreference?.is_active);
 
       setAllowInvoiceDeleteFeature(isAllowed);
+      setStockInEnabled(!!stockInPreference?.is_active);
+      setStockOutEnabled(!!stockOutPreference?.is_active);
     } catch (error) {
       console.error("Fetch feature preferences error:", error);
       setAllowInvoiceDeleteFeature(false);
+      setStockInEnabled(false);
+      setStockOutEnabled(false);
     }
   }, [accessToken]);
 
@@ -1199,7 +1211,7 @@ export default function Invoices({ forcedType = "" }) {
                 Delete ({selectedOptions.length})
               </button>
             )}
-            {!isQuotationPage && stockTrackingEnabled && hasPermission("stock-in.create") && (
+            {!isQuotationPage && stockInEnabled && stockTrackingEnabled && hasPermission("stock-in.create") && (
               <Link
                 to="/purchases/create"
                 className="inline-flex h-12 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100"
@@ -1208,7 +1220,7 @@ export default function Invoices({ forcedType = "" }) {
                 Stock In
               </Link>
             )}
-            {hasPermission("stock-out.create") && (
+            {stockOutEnabled && hasPermission("stock-out.create") && (
               <Link to="/pos" className="inline-flex h-12 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100">
                 <PiPlus className="" />
                 Stock Out

@@ -39,10 +39,6 @@ registry["fashion-apparel"].header["fashion-apparel-header-default"] = async () 
 	await import("./fashion-apparel/sections/header/HeaderDefault") as unknown as EcommerceChromeModule;
 registry["fashion-apparel"].header["fashion-apparel-header-overlay"] = async () =>
 	await import("./fashion-apparel/sections/header/HeaderOverlay") as unknown as EcommerceChromeModule;
-registry["fashion-apparel"].header["fashion-apparel-header-minimal"] = async () =>
-	await import("./fashion-apparel/sections/header/HeaderMinimal") as unknown as EcommerceChromeModule;
-registry["fashion-apparel"].header["fashion-apparel-header-classic"] = async () =>
-	await import("./fashion-apparel/sections/header/HeaderClassic") as unknown as EcommerceChromeModule;
 registry["fashion-apparel"].header["fashion-apparel-header-compact"] = async () =>
 	await import("./fashion-apparel/sections/header/HeaderCompact") as unknown as EcommerceChromeModule;
 registry["fashion-apparel"].header["fashion-apparel-header-nex-medicine"] = async () =>

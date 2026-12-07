@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import AdminChatSupport from "../components/common/AdminChatSupport";
 import Navbar from "../components/layout/Navbar";
 import Sidebar from "../components/layout/Sidebar";
 import { Outlet, useLocation } from "react-router-dom";
@@ -39,6 +40,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      <AdminChatSupport />
       <ToastContainer style={{ zIndex: 9999 }} />
     </div>
   );

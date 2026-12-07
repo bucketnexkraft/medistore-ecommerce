@@ -3,7 +3,7 @@ import { toast } from "react-toastify";
 import { getVariantAttributes } from "../../../../api/products";
 
 const emptyDimension = () => ({ variant: null, options: [] });
-const emptyCombination = () => ({ values: {}, quantity: "", selling_price: "" });
+const emptyCombination = () => ({ values: {}, quantity: "", selling_price: "", purchase_price: "" });
 
 const combinationKey = (values = {}) => JSON.stringify(
     Object.fromEntries(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)))
@@ -17,6 +17,7 @@ export default function VariantCombinationEditor({
     onChange,
     disabled = false,
     showPricing = true,
+    showPurchasePrice = true,
 }) {
     const update = (nextDimensions = dimensions, nextCombinations = combinations) =>
         onChange({ dimensions: nextDimensions, combinations: nextCombinations });
@@ -152,6 +153,7 @@ export default function VariantCombinationEditor({
                                     <th key={index} className="px-1 py-2">{dimension.variant?.name || "Variant"}</th>
                                 ))}
                                 {showPricing && <><th className="px-1 py-2">Quantity</th><th className="px-1 py-2">Selling price</th></>}
+                                {showPricing && showPurchasePrice && <th className="px-1 py-2">Purchase price</th>}
                                 <th className="px-1 py-2 text-right">Action</th>
                             </tr>
                         </thead>
@@ -182,6 +184,9 @@ export default function VariantCombinationEditor({
                                         <td className="px-1 py-2"><input type="number" min="0" step="0.01" className="input input-bordered w-full" placeholder="Quantity" disabled={disabled} value={combination.quantity ?? ""} onChange={(event) => updateCombination(combinationIndex, "quantity", event.target.value)} /></td>
                                         <td className="px-1 py-2"><input type="number" min="0" step="0.01" className="input input-bordered w-full" placeholder="Selling price" disabled={disabled} value={combination.selling_price ?? ""} onChange={(event) => updateCombination(combinationIndex, "selling_price", event.target.value)} /></td>
                                     </>}
+                                    {showPricing && showPurchasePrice && (
+                                        <td className="px-1 py-2"><input aria-label="Purchase price" type="number" min="0" step="0.01" className="input input-bordered w-full" placeholder="Purchase price" disabled={disabled} value={combination.purchase_price ?? ""} onChange={(event) => updateCombination(combinationIndex, "purchase_price", event.target.value)} /></td>
+                                    )}
                                     <td className="px-1 py-2 text-right"><button type="button" className="btn btn-sm btn-circle btn-error" onClick={() => removeCombination(combinationIndex)} disabled={disabled || combinations.length <= 1}><FaTrash /></button></td>
                                 </tr>
                             ))}

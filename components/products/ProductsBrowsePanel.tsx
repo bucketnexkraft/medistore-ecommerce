@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import CategoryProductsGrid from "@/components/categories/CategoryProductsGrid";
+import { useCurrency } from "@/components/providers/CurrencyProvider";
 import { apiFetch } from "@/lib/api-client";
 
 type FilterOption = {
@@ -63,7 +64,26 @@ interface ProductsBrowsePanelProps {
 	brands: FilterOption[];
 	demandTags: DemandTagOption[];
 	initialSelected: SelectedFilters;
+	storefrontHost?: string | null;
+	demoOnly?: boolean;
+	syncFiltersToUrl?: boolean;
 }
+
+const normalizeExchangeRate = (value: number) => (Number.isFinite(value) && value > 0 ? value : 1);
+
+const formatFilterAmount = (value: number | null | undefined, exchangeRate: number) => {
+	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "";
+
+	const converted = Number(value) * normalizeExchangeRate(exchangeRate);
+	return Number.isFinite(converted) ? String(Number(converted.toFixed(6))) : "";
+};
+
+const parseFilterAmount = (value: string, exchangeRate: number) => {
+	const numericValue = Number(value);
+	if (!value.trim() || !Number.isFinite(numericValue)) return null;
+
+	return numericValue / normalizeExchangeRate(exchangeRate);
+};
 
 export default function ProductsBrowsePanel({
 	initialProducts,
@@ -72,7 +92,12 @@ export default function ProductsBrowsePanel({
 	brands = [],
 	demandTags = [],
 	initialSelected,
+	storefrontHost,
+	demoOnly = false,
+	syncFiltersToUrl = true,
 }: ProductsBrowsePanelProps) {
+	const { selectedCurrency } = useCurrency();
+	const exchangeRate = normalizeExchangeRate(Number(selectedCurrency.exchangeRate || 1));
 	const router = useRouter();
 	const pathname = usePathname();
 	const [isPending, startTransition] = useTransition();
@@ -87,9 +112,10 @@ export default function ProductsBrowsePanel({
 		demandTag: initialSelected.demand_tag || "",
 		stock: initialSelected.stock || "all",
 		sort: initialSelected.sort || "newest",
-		minPrice: initialSelected.min_price?.toString() || "",
-		maxPrice: initialSelected.max_price?.toString() || "",
+		minPrice: formatFilterAmount(initialSelected.min_price, exchangeRate),
+		maxPrice: formatFilterAmount(initialSelected.max_price, exchangeRate),
 	});
+	const previousExchangeRateRef = useRef(exchangeRate);
 
 	useEffect(() => {
 		setProducts(initialProducts);
@@ -101,10 +127,26 @@ export default function ProductsBrowsePanel({
 			demandTag: initialSelected.demand_tag || "",
 			stock: initialSelected.stock || "all",
 			sort: initialSelected.sort || "newest",
-			minPrice: initialSelected.min_price?.toString() || "",
-			maxPrice: initialSelected.max_price?.toString() || "",
+			minPrice: formatFilterAmount(initialSelected.min_price, exchangeRate),
+			maxPrice: formatFilterAmount(initialSelected.max_price, exchangeRate),
 		});
 	}, [initialMeta, initialProducts, initialSelected]);
+
+	useEffect(() => {
+		const previousExchangeRate = previousExchangeRateRef.current;
+		if (previousExchangeRate === exchangeRate) return;
+
+		setForm((current) => ({
+			...current,
+			minPrice: current.minPrice.trim()
+				? formatFilterAmount(parseFilterAmount(current.minPrice, previousExchangeRate), exchangeRate)
+				: "",
+			maxPrice: current.maxPrice.trim()
+				? formatFilterAmount(parseFilterAmount(current.maxPrice, previousExchangeRate), exchangeRate)
+				: "",
+		}));
+		previousExchangeRateRef.current = exchangeRate;
+	}, [exchangeRate]);
 
 	const buildQueryString = (page = 1) => {
 		const params = new URLSearchParams();
@@ -115,8 +157,11 @@ export default function ProductsBrowsePanel({
 		if (form.demandTag) params.set("demand_tag", form.demandTag);
 		if (form.stock && form.stock !== "all") params.set("stock", form.stock);
 		if (form.sort && form.sort !== "newest") params.set("sort", form.sort);
-		if (form.minPrice.trim()) params.set("minPrice", form.minPrice.trim());
-		if (form.maxPrice.trim()) params.set("maxPrice", form.maxPrice.trim());
+		const minPrice = parseFilterAmount(form.minPrice, exchangeRate);
+		const maxPrice = parseFilterAmount(form.maxPrice, exchangeRate);
+		if (minPrice !== null) params.set("minPrice", String(minPrice));
+		if (maxPrice !== null) params.set("maxPrice", String(maxPrice));
+		if (demoOnly) params.set("is_demo", "1");
 		params.set("page", String(page));
 		params.set("perPage", String(meta.per_page || 12));
 
@@ -125,9 +170,11 @@ export default function ProductsBrowsePanel({
 
 	const fetchProducts = async (page = 1, replace = false) => {
 		const query = buildQueryString(page);
-		const response = await apiFetch(`/landing/products?${query}`, {
-			cache: "no-store",
-		});
+		const response = await apiFetch(
+			`/landing/products?${query}`,
+			{ cache: "no-store" },
+			storefrontHost,
+		);
 
 		if (!response.ok) {
 			throw new Error("Failed to load products");
@@ -149,6 +196,8 @@ export default function ProductsBrowsePanel({
 	};
 
 	const syncUrl = () => {
+		if (!syncFiltersToUrl) return;
+
 		const params = new URLSearchParams(buildQueryString(1));
 		params.delete("page");
 		params.delete("perPage");
@@ -185,9 +234,17 @@ export default function ProductsBrowsePanel({
 		setIsLoading(true);
 
 		try {
-			const response = await apiFetch(`/landing/products?page=1&perPage=${meta.per_page || 12}`, {
-				cache: "no-store",
+			const params = new URLSearchParams({
+				page: "1",
+				perPage: String(meta.per_page || 12),
 			});
+			if (demoOnly) params.set("is_demo", "1");
+
+			const response = await apiFetch(
+				`/landing/products?${params.toString()}`,
+				{ cache: "no-store" },
+				storefrontHost,
+			);
 
 			if (!response.ok) {
 				throw new Error("Failed to reset products");
@@ -204,9 +261,11 @@ export default function ProductsBrowsePanel({
 				has_more: Boolean(data?.products_meta?.has_more),
 			});
 
-			startTransition(() => {
-				router.replace(pathname, { scroll: false });
-			});
+			if (syncFiltersToUrl) {
+				startTransition(() => {
+					router.replace(pathname, { scroll: false });
+				});
+			}
 		} finally {
 			setIsLoading(false);
 		}
@@ -329,7 +388,7 @@ export default function ProductsBrowsePanel({
 						</div>
 
 						<div>
-							<label className="mb-2 block text-sm font-semibold text-gray-900">Price Range</label>
+							<label className="mb-2 block text-sm font-semibold text-gray-900">Price Range ({selectedCurrency.code})</label>
 							<div className="grid grid-cols-2 gap-3">
 								<input
 									type="number"

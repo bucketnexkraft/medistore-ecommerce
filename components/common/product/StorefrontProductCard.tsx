@@ -49,6 +49,7 @@ export default function StorefrontProductCard({
 	const { isAuthenticated } = useAuth();
 	const { isWishlisted, isMutating, toggleItem } = useWishlist();
 	const { isCompared, toggleItem: toggleCompareItem, maxItems } = useCompare();
+	const isOutOfStock = availableQuantity != null && Number.isFinite(Number(availableQuantity)) && Number(availableQuantity) <= 0;
 	const normalizedPrice = Number(price || 0);
 	const normalizedOriginalPrice = originalPrice !== undefined && originalPrice !== null ? Number(originalPrice) : undefined;
 	const normalizedDiscountPercent = Number(discountPercent || 0);
@@ -145,14 +146,22 @@ export default function StorefrontProductCard({
 						/>
 					</div>
 
+					{isOutOfStock ? (
+						<span className="pointer-events-none absolute bottom-4 left-4 z-20 rounded-lg bg-secondary-red px-3 py-1.5 text-sm font-semibold text-white shadow-sm">
+							Out of stock
+						</span>
+					) : null}
+
 					<button
 						type="button"
 						onClick={handleWishlistClick}
 						className="absolute right-4 top-4 z-20 cursor-pointer rounded-full bg-primary-blue p-2 backdrop-blur-sm transition-all duration-200 hover:bg-primary-blue/90"
-						aria-label="Add to favorites"
+						aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+						aria-pressed={isFavorite}
+						aria-busy={isWishlistPending}
 						disabled={isWishlistPending}
 					>
-						<Heart size={20} className={cn("transition-all duration-200", isFavorite ? "fill-red-500 stroke-red-500" : "stroke-white")} />
+						<Heart size={20} className="stroke-white transition-all duration-200" />
 					</button>
 					<button
 						type="button"

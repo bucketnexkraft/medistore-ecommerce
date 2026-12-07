@@ -23,6 +23,7 @@ class Brand extends Model
         'status',
         'image',
         'is_demo',
+        'e_category_id',
     ];
 
     protected static function boot()
@@ -64,6 +65,11 @@ class Brand extends Model
         return $this->hasOne(ReturnSetup::class, 'brand_id', 'id');
     }
 
+    public function eCategory()
+    {
+        return $this->belongsTo(ECategory::class, 'e_category_id');
+    }
+
     public function products()
     {
         return $this->hasMany(Product::class, 'brand_id', 'id');
@@ -82,3 +88,4 @@ class Brand extends Model
             ->value('value') ?? $this->$field;
     }
 }
+

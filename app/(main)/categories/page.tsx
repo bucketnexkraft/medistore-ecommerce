@@ -45,8 +45,8 @@ const fallbackData: CategoriesResponse = {
 	},
 };
 
-export default async function CategoriesPage() {
-	const data = await getCategoriesPageData();
+export default async function CategoriesPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+	const data = await getCategoriesPageData((await searchParams) || {});
 
 	return (
 		<main className="pb-16 md:pb-24">
@@ -115,11 +115,15 @@ export default async function CategoriesPage() {
 	);
 }
 
-async function getCategoriesPageData(): Promise<CategoriesResponse> {
+async function getCategoriesPageData(searchParams: Record<string, string | string[] | undefined> = {}): Promise<CategoriesResponse> {
 	try {
+		const query = new URLSearchParams();
+		for (const [key, value] of Object.entries(searchParams)) {
+			if (typeof value === "string" && value.trim() !== "") query.set(key, value);
+		}
 		const headerStore = await headers();
 		const host = headerStore.get("host");
-		const response = await serverApiFetch("/landing/categories", host, {
+		const response = await serverApiFetch(`/landing/categories${query.toString() ? `?${query.toString()}` : ""}`, host, {
 			next: { revalidate: 120 },
 		});
 

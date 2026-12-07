@@ -26,7 +26,7 @@ class CustomerDashboardService
 
         $orderQuery = CustomerOrder::query()
             ->tap(fn (Builder $query) => EcommerceCompanyContext::applyScope($query))
-            ->where('user_id', (string) $user->id);
+            ->where('customer_id', (string) $user->id);
 
         $latestOrder = (clone $orderQuery)
             ->latest('placed_at')

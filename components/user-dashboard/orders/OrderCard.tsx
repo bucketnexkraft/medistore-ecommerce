@@ -17,6 +17,7 @@ interface OrderCardProps {
 
 const statusConfig = {
 	pending: { bg: "bg-amber-100", border: "border-amber-700", text: "text-amber-700", label: "Pending" },
+	confirmed: { bg: "bg-green-100", border: "border-green-700", text: "text-green-700", label: "Confirmed" },
 	processing: { bg: "bg-blue-100", border: "border-blue-700", text: "text-blue-700", label: "Processing" },
 	shipped: { bg: "bg-blue-100", border: "border-purple-700", text: "text-purple-700", label: "Shipped" },
 	delivered: { bg: "bg-green-100", border: "border-green-700", text: "text-green-700", label: "Delivered" },

@@ -51,6 +51,7 @@ use App\Http\Controllers\Api\Backoffice\DashboardController as BackofficeDashboa
 use App\Http\Controllers\Api\Backoffice\ECategoryController;
 use App\Http\Controllers\Api\Backoffice\ESectionPresetController;
 use App\Http\Controllers\Api\Backoffice\ETemplateController;
+use App\Http\Controllers\Api\Backoffice\ETemplateCatalogController;
 use App\Http\Controllers\Api\Backoffice\LanguageController;
 use App\Http\Controllers\Api\Backoffice\LocationController;
 use App\Http\Controllers\Api\Backoffice\BlogController;
@@ -250,6 +251,15 @@ Route::controller(EcommerceSetupController::class)->group(function () {
                 Route::delete('/e-templates/{id}', 'destroy');
             });
 
+            Route::controller(ETemplateCatalogController::class)
+                ->prefix('e-categories/{categoryId}/catalog')
+                ->group(function () {
+                    Route::get('/', 'index');
+                    Route::post('/{resource}', 'store');
+                    Route::put('/{resource}/{id}', 'update');
+                    Route::delete('/{resource}/{id}', 'destroy');
+                });
+
             Route::controller(ESectionPresetController::class)->group(function () {
                 Route::get('/e-section-presets/options', 'options');
                 Route::get('/e-section-presets', 'index');
@@ -329,6 +339,7 @@ Route::controller(EcommerceSetupController::class)->group(function () {
         Route::post('/commission/payments', [\App\Http\Controllers\Api\CommissionSubscriptionController::class, 'companySubmitPayment']);
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllRead']);
+        Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead']);
         Route::get('/get-custom-data', [PreferanceController::class, 'customData']);
         Route::get('/get-company-preferences', [PreferanceController::class, 'getCompanyPreferences']);
         Route::post('/update-preferences', [PreferanceController::class, 'updatePreferences']);
@@ -674,3 +685,4 @@ Route::controller(EcommerceSetupController::class)->group(function () {
 
     });
 });
+

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Forward, GitCompareArrows, Handbag, Heart, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import SafeImage from "@/components/common/SafeImage";
 import { useAmount } from "@/lib/amount";
 import type { ProductDetailsData } from "@/components/product/product-details.types";
@@ -15,6 +15,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { toast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api-client";
 import { trackStorefrontEvent } from "@/lib/analytics";
+import { buildPreviewHref } from "@/components/ecommerce/PreviewNavigationGuard";
 
 interface ProductDetailsTopPartProps {
 	product: ProductDetailsData;
@@ -47,7 +48,11 @@ export function ProductDetailsTopPart({ product, initialCombinations = [] }: Pro
 		return firstAvailableCombination ?? initialCombinations[0]?.combination ?? {};
 	});
 	const selectionKey = JSON.stringify([product.id, selectedVariant]);
-	const hasVariantSelection = product.has_variant || combinations.length > 0;
+	// A product may be flagged as variant-enabled while its catalog has no saved
+	// combinations (older/demo records can be in this state). Without an actual
+	// selectable combination there is nothing to load, so use the product-level
+	// price and stock instead of leaving the page in a permanent loading state.
+	const hasVariantSelection = combinations.length > 0 && Object.keys(selectedVariant).length > 0;
 	const selectedCombination = combinations.find((item) =>
 		Object.entries(item.combination).every(([key, value]) => selectedVariant[key] === value)
 	);
@@ -59,6 +64,7 @@ export function ProductDetailsTopPart({ product, initialCombinations = [] }: Pro
 	});
 	const router = useRouter();
 	const pathname = usePathname();
+	const searchParams = useSearchParams();
 	const { formatAmount } = useAmount();
 	const { isAuthenticated } = useAuth();
 	const { isWishlisted, isMutating, toggleItem } = useWishlist();
@@ -133,7 +139,7 @@ export function ProductDetailsTopPart({ product, initialCombinations = [] }: Pro
 
 		const loadVariantData = async () => {
 			try {
-				if (selectedCombination?.price !== undefined) {
+				if (selectedCombination?.price !== undefined && selectedCombination?.price !== null) {
 					setVariantData({ key: selectionKey, quantity: Number(selectedCombination.quantity || 0), price: selectedCombination.price ?? null });
 					return;
 				}
@@ -299,7 +305,7 @@ export function ProductDetailsTopPart({ product, initialCombinations = [] }: Pro
 			taxRate: product.vat,
 		});
 
-		router.push("/checkout-one?payment=cod");
+		router.push(buildPreviewHref("/checkout-one?payment=cod", searchParams) ?? "/checkout-one?payment=cod");
 	};
 
 	const handleWishlistToggle = async () => {
@@ -453,10 +459,12 @@ export function ProductDetailsTopPart({ product, initialCombinations = [] }: Pro
 						<button
 							onClick={handleWishlistToggle}
 							className="rounded-sm border bg-white p-2 transition-colors hover:bg-gray-100 cursor-pointer"
-							aria-label="Add to favorites"
+							aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+							aria-pressed={isFavorite}
+							aria-busy={isWishlistPending}
 							disabled={isWishlistPending}
 						>
-							<Heart size={20} className={cn("transition-all", isFavorite ? "fill-red-500 stroke-red-500" : "stroke-gray-600")} />
+							<Heart size={20} className="stroke-gray-600 transition-all" />
 						</button>
 					</div>
 				</div>

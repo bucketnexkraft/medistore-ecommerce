@@ -13,7 +13,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { AllCategoriesMegaMenu, prefetchMegaMenuCategories } from "./AllCategoriesMegaMenu";
 import { apiFetch } from "@/lib/api-client";
 import { useAmount } from "@/lib/amount";
-import { useCurrency } from "@/components/providers/CurrencyProvider";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/components/providers/WishlistProvider";
 import { icons as lucideIcons } from "lucide-react";
@@ -191,7 +190,7 @@ function CountBadge({ count }: { count: number }) {
 	}
 
 	return (
-		<span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-green px-1 text-[11px] font-bold leading-none text-white">
+		<span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF0000] px-1 text-[11px] font-bold leading-none text-white">
 			{count > 99 ? "99+" : count}
 		</span>
 	);
@@ -390,10 +389,8 @@ function SearchAutocomplete({ mobile = false, placeholder = "Search any product.
 
 // ─── Top Bar (White Section) ────────────────────────────────────────────────
 function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false }: { brand: BrandState; socialLinks: SocialLinkState[]; searchPlaceholder: string; host?: string | null; demoOnly?: boolean }) {
-	const { currencies, selectedCurrency, setSelectedCurrency } = useCurrency();
 	const [languages, setLanguages] = useState<LanguageOption[]>(DEFAULT_LANGUAGE_OPTIONS);
 	const [selectedLanguage, setSelectedLanguage] = useState<LanguageOption>(DEFAULT_LANGUAGE_OPTIONS[0]);
-	const [currencyOpen, setCurrencyOpen] = useState(false);
 	const [languageOpen, setLanguageOpen] = useState(false);
 
 	useEffect(() => {
@@ -463,52 +460,13 @@ function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false 
 					</div>
 				</div>
 
-				{/* Right Section: Currency, Language, Social */}
+				{/* Right Section: Language, Social */}
 				<div className="ml-auto flex shrink-0 items-center gap-3">
-					{/* Currency Selector */}
-					<div className="relative hidden lg:block">
-						<button
-							onClick={() => {
-								setCurrencyOpen(!currencyOpen);
-								setLanguageOpen(false);
-							}}
-							className="flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
-						>
-							{selectedCurrency.label}
-							<Image
-								src="/images/header/chevron-down.svg"
-								alt=""
-								width={16}
-								height={16}
-								className={`transition-transform ${currencyOpen ? "rotate-180" : ""}`}
-							/>
-						</button>
-						{currencyOpen && (
-							<div className="absolute top-full right-0 z-50 mt-1 min-w-30 rounded-md border border-border bg-background py-1 shadow-lg">
-								{currencies.map((currency) => (
-									<button
-										key={currency.value}
-										onClick={() => {
-											setSelectedCurrency(currency);
-											setCurrencyOpen(false);
-										}}
-										className={`flex w-full px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent ${
-											selectedCurrency.value === currency.value ? "font-medium text-foreground" : "text-muted-foreground"
-										}`}
-									>
-										{currency.label}
-									</button>
-								))}
-							</div>
-						)}
-					</div>
-
 					{/* Language Selector */}
 					<div className="relative hidden lg:block">
 						<button
 							onClick={() => {
 								setLanguageOpen(!languageOpen);
-								setCurrencyOpen(false);
 							}}
 							className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
 						>

@@ -138,10 +138,14 @@ class EcommerceSetupService
 
     private function demoPreviewUrl(int $templateId): string
     {
-        $baseUrl = rtrim((string) config('app.demo_preview_url'), '/');
-        $token = rawurlencode(Crypt::encryptString((string) $templateId));
+        $baseUrl = rtrim((string) config('app.demo_preview_url'), '/?&');
+        $separator = str_contains($baseUrl, '?') ? '&' : '?';
 
-        return $baseUrl . '?template_id=' . $token . '&mode=demo';
+        return $baseUrl . $separator . http_build_query([
+            'template_id' => Crypt::encryptString((string) $templateId),
+            'mode' => 'demo',
+            'is_demo' => 1,
+        ]);
     }
 
     private function templatePlanPrice($plan): float

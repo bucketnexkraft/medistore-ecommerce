@@ -268,9 +268,10 @@ export default function ProductDetailsView({ product }: { product: ProductDetail
 							<button
 								onClick={() => setIsFavorite((current) => !current)}
 								className="rounded-full border border-gray-200 p-2.5 transition-colors hover:bg-gray-50"
-								aria-label="Wishlist"
+								aria-label={isFavorite ? "Remove from wishlist" : "Add to wishlist"}
+								aria-pressed={isFavorite}
 							>
-								<Heart className={cn("h-5 w-5", isFavorite ? "fill-red-500 stroke-red-500" : "text-primary-body")} />
+								<Heart className="h-5 w-5 text-primary-body" />
 							</button>
 						</div>
 					</div>

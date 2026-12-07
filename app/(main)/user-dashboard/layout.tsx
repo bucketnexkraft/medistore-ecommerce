@@ -1,5 +1,6 @@
 import { RequireAuth } from "@/components/auth/RequireAuth";
 import { Sidebar } from "@/components/user-dashboard/common/Sidebar";
+import { NotificationBell } from "@/components/user-dashboard/common/NotificationBell";
 import type { ReactNode } from "react";
 
 export default function UserDashLayout({ children }: { children: ReactNode }) {
@@ -9,7 +10,10 @@ export default function UserDashLayout({ children }: { children: ReactNode }) {
 				<div className="xl:w-1/5 w-full">
 					<Sidebar />
 				</div>
-				<main className="xl:w-4/5 w-full ">{children}</main>
+				<main className="xl:w-4/5 w-full ">
+                    <div className="mb-6 flex justify-end"><NotificationBell /></div>
+                    {children}
+                </main>
 			</div>
 		</RequireAuth>
 	);

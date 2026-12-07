@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import type { MouseEvent, ReactNode } from "react";
 
-function buildPreviewHref(
+export function buildPreviewHref(
 	href: string,
 	searchParams: { get(name: string): string | null },
 	previewPages?: string[],
@@ -29,6 +29,17 @@ function isPreviewPage(page: string, configuredPages: string[]) {
 	const path = page.toLowerCase();
 	if (path === "signin") return false;
 	return ["home", "blog", "flash-deals"].includes(path) || /^blog\/[^/]+$/.test(path) || configuredPages.includes(path);
+}
+
+export function usePreviewNavigation() {
+	const router = useRouter();
+	const searchParams = useSearchParams();
+
+	return {
+		push(href: string) {
+			router.push(buildPreviewHref(href, searchParams) ?? href);
+		},
+	};
 }
 
 export default function PreviewNavigationGuard({ children, pagePaths = [] }: { children: ReactNode; pagePaths?: string[] }) {

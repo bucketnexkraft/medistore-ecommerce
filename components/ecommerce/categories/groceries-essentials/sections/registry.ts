@@ -17,7 +17,6 @@ export const sectionRegistry: GroceriesSectionRegistry = {
 	"groceries-essentials-brand-strip-default": { load: () => import("./brand_strip/BrandStripDefault") },
 	"groceries-essentials-brand-strip-marquee": { load: () => import("./brand_strip/BrandStripMarquee") },
 	"groceries-essentials-product-filter-default": { load: () => import("./product_filter/ProductFilterDefault") },
-	"groceries-essentials-product-filter-highlight": { load: () => import("./product_filter/ProductFilterHighlight") },
 	"groceries-essentials-group-purchase-default": { load: () => import("./group_purchase/GroupPurchaseDefault") },
 	"groceries-essentials-group-purchase-highlight": { load: () => import("./group_purchase/GroupPurchaseHighlight") },
 	"groceries-essentials-assistant-luminex": { load: () => import("./assistant/LumiNexAssistant") },

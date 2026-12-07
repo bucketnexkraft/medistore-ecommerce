@@ -8,7 +8,7 @@ import { FaFacebookF, FaInstagram } from "react-icons/fa";
 import { FaXTwitter } from "react-icons/fa6";
 import { AllCategoriesMegaMenu } from "@/components/common/AllCategoriesMegaMenu";
 import { AccountAvatar } from "./AccountAvatar";
-import { useCurrency } from "@/components/providers/CurrencyProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { fetchStorefrontJson } from "@/lib/storefront-api-cache";
 import {
 	buildDynamicSocialLinks,
@@ -74,10 +74,8 @@ function LanguageFlag({ src, alt }: { src: string; alt: string }) {
 }
 
 function LocaleSelector({ host }: { host?: string | null }) {
-	const { currencies, selectedCurrency, setSelectedCurrency } = useCurrency();
 	const [languages, setLanguages] = useState(DEFAULT_LANGUAGES);
 	const [selectedLanguage, setSelectedLanguage] = useState(DEFAULT_LANGUAGES[0]);
-	const [currencyOpen, setCurrencyOpen] = useState(false);
 	const [languageOpen, setLanguageOpen] = useState(false);
 
 	useEffect(() => {
@@ -117,23 +115,7 @@ function LocaleSelector({ host }: { host?: string | null }) {
 	return (
 		<div className="flex items-center text-sm">
 			<div className="relative flex items-center gap-2 border-r border-white/70 pr-5">
-				<button type="button" className="flex items-center gap-2" onClick={() => { setCurrencyOpen(!currencyOpen); setLanguageOpen(false); }}>
-					{selectedCurrency.label}
-					<ChevronDown aria-hidden="true" size={14} strokeWidth={1.7} />
-				</button>
-				{currencyOpen ? (
-					<div className="absolute right-0 top-full z-50 mt-2 min-w-32 rounded-md bg-white py-1 text-[#242424] shadow-lg">
-						{currencies.map((currency) => (
-							<button key={currency.value} type="button" className="block w-full px-3 py-1.5 text-left text-sm hover:bg-[#f4f4f4]" onClick={() => { setSelectedCurrency(currency); setCurrencyOpen(false); }}>
-								{currency.label}
-							</button>
-						))}
-					</div>
-				) : null}
-			</div>
-
-			<div className="relative ml-5 flex items-center gap-2 border-r border-white/70 pr-5">
-				<button type="button" className="flex items-center gap-2" onClick={() => { setLanguageOpen(!languageOpen); setCurrencyOpen(false); }}>
+				<button type="button" className="flex items-center gap-2" onClick={() => { setLanguageOpen(!languageOpen);  }}>
 					<LanguageFlag src={selectedLanguage.flag} alt={selectedLanguage.label} />
 					{selectedLanguage.label}
 					<ChevronDown aria-hidden="true" size={14} strokeWidth={1.7} />
@@ -200,6 +182,7 @@ function resolveNavigation(section: StorefrontChromeSection | undefined, initial
 export default function HeaderCompact({ section, initialData, host, demoOnly }: HeaderProps) {
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [query, setQuery] = useState("");
+	const { isAuthenticated } = useAuth();
 	const config = asRecord(section?.config);
 	const content = asRecord(config.content);
 	const hasConfiguredSocialLinks = Array.isArray(content.social_links);
@@ -286,9 +269,9 @@ export default function HeaderCompact({ section, initialData, host, demoOnly }: 
 						<Link href="/cart" aria-label="Shopping bag" className="flex size-9 items-center justify-center rounded-full bg-white text-[#242424] transition-opacity hover:opacity-80">
 							<ShoppingBag size={19} aria-hidden="true" />
 						</Link>
-						<Link href="/user-dashboard" aria-label="Account" className="flex size-9 items-center justify-center rounded-full bg-white text-sm text-[#242424] transition-opacity hover:opacity-80 sm:h-9 sm:w-auto sm:gap-2 sm:px-3">
-							<AccountAvatar className="size-7" />
-							<span className="hidden sm:inline">Account</span>
+						<Link href={isAuthenticated ? "/user-dashboard" : "/signin"} aria-label={isAuthenticated ? "Account" : "Sign in"} className="flex size-9 items-center justify-center rounded-full bg-white text-sm text-[#242424] transition-opacity hover:opacity-80 sm:h-9 sm:w-auto sm:gap-2 sm:px-3">
+							{isAuthenticated ? <AccountAvatar className="size-7" /> : null}
+							<span className="hidden sm:inline">{isAuthenticated ? "Account" : "Sign in"}</span>
 						</Link>
 					</div>
 				</div>

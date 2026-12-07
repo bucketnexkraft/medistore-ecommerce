@@ -28,8 +28,10 @@ export function ProductCard({ product, onAddToBag, onClose }: ProductCardProps) 
 				<button
 					onClick={() => setIsFavorite(!isFavorite)}
 					className="absolute top-3 right-3 bg-primary-black/30 cursor-pointer rounded-full p-2 transition-colors group/heart"
+					aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+					aria-pressed={isFavorite}
 				>
-					<Heart size={20} className={isFavorite ? "fill-red-500 text-red-500" : "text-white group-hover/heart:text-red-500"} />
+					<Heart size={20} className="text-white group-hover/heart:text-red-500" />
 				</button>
 			</div>
 

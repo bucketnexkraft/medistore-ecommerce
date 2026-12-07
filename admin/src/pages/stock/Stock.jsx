@@ -44,6 +44,8 @@ export default function Stock() {
   const [sortField, setSortField] = useState("created_at");
   const [sortOrder, setSortOrder] = useState("desc");
   const [timelineEnabled, setTimelineEnabled] = useState(false);
+  const [stockInEnabled, setStockInEnabled] = useState(false);
+  const [stockOutEnabled, setStockOutEnabled] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [timelineLoading, setTimelineLoading] = useState(false);
   const [timelineProduct, setTimelineProduct] = useState(null);
@@ -103,6 +105,13 @@ export default function Stock() {
         (preference) => preference.code === "ftr_stock_movement_timeline" && preference.is_active
       );
       setTimelineEnabled(Boolean(featureEnabled));
+      const preferences = featureRes?.data?.preferences || [];
+      setStockInEnabled(preferences.some(
+        (preference) => preference.code === "ftr_stock_in" && preference.is_active
+      ));
+      setStockOutEnabled(preferences.some(
+        (preference) => preference.code === "ftr_stock_out" && preference.is_active
+      ));
     } catch {
       toast.error("Failed to load filters");
     }
@@ -326,8 +335,8 @@ export default function Stock() {
             <div className="flex flex-wrap gap-2">
               <button onClick={exportToExcel} className="inline-flex h-12 items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 text-sm font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100"><FaFileExcel />Export</button>
               <button onClick={copyToClipboard} className="inline-flex h-12 items-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-5 text-sm font-semibold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100"><PiCopy size={18} />Copy</button>
-              {stockTrackingEnabled && hasPermission("stock-in.view") && <Link to="/stock/in" className="inline-flex h-12 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100"><RiLoginBoxLine /> Stock In</Link>}
-              {hasPermission("stock-out.view") && <Link to="/stock/out" className="inline-flex h-12 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"><LuSquareArrowOutUpLeft /> Stock Out</Link>}
+              {stockInEnabled && stockTrackingEnabled && hasPermission("stock-in.view") && <Link to="/stock/in" className="inline-flex h-12 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100"><RiLoginBoxLine /> Stock In</Link>}
+              {stockOutEnabled && hasPermission("stock-out.view") && <Link to="/stock/out" className="inline-flex h-12 items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-5 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"><LuSquareArrowOutUpLeft /> Stock Out</Link>}
             </div>
           </div>
 

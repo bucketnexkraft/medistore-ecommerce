@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { PiNotePencil } from "react-icons/pi";
 import { getECategories, updateECategory } from "../../../api/backoffice/ecommerceTemplates";
@@ -10,6 +11,7 @@ const initialForm = {
 
 export default function ECategories() {
   const accessToken = useSelector((state) => state.auth.accessToken);
+  const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -159,6 +161,9 @@ export default function ECategories() {
                       <div className="flex items-center justify-center gap-2">
                         <button className="btn btn-sm border-none bg-primary/10 text-primary" onClick={() => handleRowEdit(row)}>
                           <PiNotePencil />
+                        </button>
+                        <button className="btn btn-sm border-none bg-emerald-100 text-emerald-700" onClick={() => navigate(`/backoffice/e-categories/${row.id}/catalog`)}>
+                          Catalog
                         </button>
                       </div>
                     </td>

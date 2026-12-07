@@ -41,7 +41,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
     const [status, setStatus] = useState(true);
     const [variantSetup, setVariantSetup] = useState({
         dimensions: [{ variant: null, options: [] }],
-        combinations: [{ values: {}, quantity: "", selling_price: "" }],
+        combinations: [{ values: {}, quantity: "", selling_price: "", purchase_price: "" }],
     });
     // Kept for backwards-compatible reset paths; the combination editor is the active UI.
     const [variantPairs, setVariantPairs] = useState([{ variant: null, value: null, options: [] }]);
@@ -94,6 +94,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
             group_purchase_discount_amount: 0,
             initial_quantity: "",
             initial_selling_price: "",
+            initial_purchase_price: "",
         },
     });
 
@@ -224,8 +225,12 @@ export default function ProductAddForm({ fetchData, onClose }) {
         )
         : true;
     const isFeatureEnabled = (value) => value === 1 || value === true || value === "1" || value === "true";
+    const isCategoryFeatureEnabled = isFeatureEnabled(productSettings.has_category);
+    const isBrandFeatureEnabled = isFeatureEnabled(productSettings.has_brand);
     const isVariantFeatureEnabled = isFeatureEnabled(productSettings.has_variant);
     const isSegmentationFeatureEnabled = isFeatureEnabled(productSettings.has_segmentation);
+    const effectiveHasVariant = isVariantFeatureEnabled && hasVariant;
+    const effectiveHasSegment = isSegmentationFeatureEnabled && hasSegment;
 
     const normalizeSegmentsForRequest = (segments = []) =>
         (Array.isArray(segments) ? segments : [])
@@ -328,17 +333,19 @@ export default function ProductAddForm({ fetchData, onClose }) {
         let isValid = false;
 
         if (step === 1) {
-            const stepOneFields = ["name", "sku", "category_id", "brand_id", "vat"];
+            const stepOneFields = ["name", "sku", "vat"];
+            if (isCategoryFeatureEnabled) stepOneFields.push("category_id");
+            if (isBrandFeatureEnabled) stepOneFields.push("brand_id");
             if (isUnitFeatureEnabled) {
                 stepOneFields.push("unit_id");
             }
             isValid = await trigger(stepOneFields);
             if (!isValid) return;
-            if (isVariantFeatureEnabled && hasVariant) {
+            if (effectiveHasVariant) {
                 setStep(2);
                 return;
             }
-            if (isSegmentationFeatureEnabled && hasSegment) {
+            if (effectiveHasSegment) {
                 setStep(3);
                 return;
             }
@@ -370,7 +377,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                 }
             }
 
-            if (isSegmentationFeatureEnabled && hasSegment) {
+            if (effectiveHasSegment) {
                 setStep(3);
                 return;
             }
@@ -394,11 +401,11 @@ export default function ProductAddForm({ fetchData, onClose }) {
         if (step <= 1) return;
 
         if (step === 4) {
-            if (isSegmentationFeatureEnabled && hasSegment) {
+            if (effectiveHasSegment) {
                 setStep(3);
                 return;
             }
-            if (isVariantFeatureEnabled && hasVariant) {
+            if (effectiveHasVariant) {
                 setStep(2);
                 return;
             }
@@ -407,7 +414,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
         }
 
         if (step === 3) {
-            if (isVariantFeatureEnabled && hasVariant) {
+            if (effectiveHasVariant) {
                 setStep(2);
                 return;
             }
@@ -775,19 +782,20 @@ export default function ProductAddForm({ fetchData, onClose }) {
         try {
             const formData = new FormData();
             const formattedVariants = formatVariantsForRequest();
-            const normalizedSegments = hasSegment ? normalizeSegmentsForRequest(data.segments) : [];
+            const normalizedSegments = effectiveHasSegment ? normalizeSegmentsForRequest(data.segments) : [];
 
             if (!stockTrackingEnabled) {
-                if (hasVariant) {
+                if (effectiveHasVariant) {
                     const combinations = getVariantCombinations();
                     const incompleteVariant = combinations.some((combination) => {
                         const row = inventoryForCombination(combination);
-                        return row.quantity === "" || row.selling_price === "" ||
+                        return row.quantity == null || row.quantity === "" || row.selling_price == null || row.selling_price === "" ||
+                            row.purchase_price == null || row.purchase_price === "" || !Number.isFinite(Number(row.purchase_price)) || Number(row.purchase_price) < 0 ||
                             Number(row.quantity) < 0 || !Number.isInteger(Number(row.quantity)) ||
                             Number(row.selling_price) < 0;
                     });
                     if (combinations.length === 0 || incompleteVariant) {
-                        toast.error("Add quantity and selling price for every combination.");
+                        toast.error("Add quantity, purchase price and selling price for every combination.");
                         setStep(2);
                         return;
                     }
@@ -797,7 +805,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                 }
             }
 
-            if (hasSegment && normalizedSegments.length === 0) {
+            if (effectiveHasSegment && normalizedSegments.length === 0) {
                 toast.error("Please add at least one complete segment.");
                 setStep(3);
                 return;
@@ -806,8 +814,12 @@ export default function ProductAddForm({ fetchData, onClose }) {
             formData.append("variant", JSON.stringify(formattedVariants));
             formData.append("name", data.name);
             formData.append("sku", data.sku);
-            formData.append("category_id", data.category_id);
-            formData.append("brand_id", data.brand_id);
+            if (isCategoryFeatureEnabled && data.category_id) {
+                formData.append("category_id", data.category_id);
+            }
+            if (isBrandFeatureEnabled && data.brand_id) {
+                formData.append("brand_id", data.brand_id);
+            }
             if (isUnitFeatureEnabled && data.unit_id) {
                 formData.append("unit_id", data.unit_id);
             }
@@ -824,9 +836,9 @@ export default function ProductAddForm({ fetchData, onClose }) {
                         : []
                 )
             );
-            formData.append("has_variant", hasVariant ? 1 : 0);
+            formData.append("has_variant", effectiveHasVariant ? 1 : 0);
             if (!stockTrackingEnabled) {
-                if (hasVariant) {
+                if (effectiveHasVariant) {
                     formData.append("initial_inventory", JSON.stringify(
                         getVariantCombinations().map((combination) => {
                             const row = inventoryForCombination(combination);
@@ -834,6 +846,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                 variant_id: combination,
                                 quantity: Number(row.quantity || 0),
                                 selling_price: Number(row.selling_price || 0),
+                                purchase_price: Number(row.purchase_price),
                             };
                         })
                     ));
@@ -842,12 +855,15 @@ export default function ProductAddForm({ fetchData, onClose }) {
                     formData.append("initial_selling_price", data.initial_selling_price);
                 }
             }
-            if (hasVariant && !stockTrackingEnabled) {
+            if (stockTrackingEnabled || !effectiveHasVariant) {
+                formData.append("initial_purchase_price", data.initial_purchase_price);
+            }
+            if (effectiveHasVariant && !stockTrackingEnabled) {
                 formData.append("variant_combinations", JSON.stringify(getVariantCombinations()));
             }
-            formData.append("has_segment", hasSegment ? 1 : 0);
+            formData.append("has_segment", effectiveHasSegment ? 1 : 0);
             formData.append("segments", JSON.stringify(normalizedSegments));
-            if (hasSegment) {
+            if (effectiveHasSegment) {
                 normalizedSegments.forEach((segment, index) => {
                     formData.append(`segments_array[${index}][name]`, segment.name || "");
                     formData.append(`segments_array[${index}][value]`, segment.value || "");
@@ -901,7 +917,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                 setGalleryPreviews([]);
                 setVariantSetup({
                     dimensions: [{ variant: null, options: [] }],
-                    combinations: [{ values: {}, quantity: "", selling_price: "" }],
+                    combinations: [{ values: {}, quantity: "", selling_price: "", purchase_price: "" }],
                 });
                 setVariantPairs([{ variant: null, value: null, options: [] }]);
                 setVariantInventory([]);
@@ -1009,11 +1025,11 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                         </div>
                                     )}
                                 </div>
-                                <div className="form-control col-span-1">
-                                    <label className="label">Category *</label>
+                                {isCategoryFeatureEnabled && <div className="form-control col-span-1">
+                                    <label className="label">Category</label>
                                     <div className="flex gap-2">
                                         <select
-                                            {...register("category_id", { required: "Category is required" })}
+                                            {...register("category_id")}
                                             className="select select-bordered w-full"
                                         >
                                             <option value="">Select</option>
@@ -1034,12 +1050,12 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                     {errors.category_id && (
                                         <span className="text-error text-sm mt-1">{errors.category_id.message}</span>
                                     )}
-                                </div>
-                                <div className="form-control">
-                                    <label className="label">Brand *</label>
+                                </div>}
+                                {isBrandFeatureEnabled && <div className="form-control">
+                                    <label className="label">Brand</label>
                                     <div className="flex gap-2">
                                         <select
-                                            {...register("brand_id", { required: "Brand is required" })}
+                                            {...register("brand_id")}
                                             className="select select-bordered w-full"
                                         >
                                             <option value="">Select</option>
@@ -1058,12 +1074,12 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                         </button>
                                     </div>
                                     {errors.brand_id && <span className="text-error">{errors.brand_id.message}</span>}
-                                </div>
+                                </div>}
                                 {isUnitFeatureEnabled && (
                                     <div className="form-control">
-                                        <label className="label">Unit *</label>
+                                        <label className="label">Unit</label>
                                         <select
-                                            {...register("unit_id", { required: "Unit is required" })}
+                                            {...register("unit_id")}
                                             className="select select-bordered w-full"
                                         >
                                             <option value="">Select</option>
@@ -1105,7 +1121,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                 {renderGroupPurchaseField()}
 
                                 <div className="col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-                                    <div className="flex items-center gap-4 pb-1">
+                                    {isVariantFeatureEnabled && <div className="flex items-center gap-4 pb-1">
                                         <input
                                             type="checkbox"
                                             className="toggle toggle-primary"
@@ -1116,9 +1132,9 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                         <label htmlFor="hasVariant" className="cursor-pointer">
                                             Add Variant
                                         </label>
-                                    </div>
+                                    </div>}
 
-                                    <div className="flex items-center gap-4 pb-1">
+                                    {isSegmentationFeatureEnabled && <div className="flex items-center gap-4 pb-1">
                                         <input
                                             type="checkbox"
                                             className="toggle toggle-primary"
@@ -1129,7 +1145,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                         <label htmlFor="hasSegment" className="cursor-pointer">
                                             Add Segmentations
                                         </label>
-                                    </div>
+                                    </div>}
 
 
                                     <div className="flex items-center gap-4 pb-1">
@@ -1214,7 +1230,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                 )}
                             </div>
                         )}
-                        {step === 2 && isVariantFeatureEnabled && hasVariant && stockTrackingEnabled && (
+                        {step === 2 && effectiveHasVariant && stockTrackingEnabled && (
                             <div className="space-y-4">
                                         <p>Product Title: {productTitle}</p>
                                         <p className="text-sm text-base-content/70">
@@ -1318,7 +1334,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                 {!stockTrackingEnabled && (
                                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
                                         <p className="mb-3 font-medium text-amber-900">
-                                            Opening stock and selling price per combination
+                                            Opening stock, selling price and purchase price per combination
                                         </p>
                                         <div className="space-y-2">
                                             {getVariantCombinations().map((combination) => {
@@ -1348,6 +1364,16 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                                         onChange={(e) => updateCombinationInventory(combination, "selling_price", e.target.value)}
                                                         className="input input-bordered w-full"
                                                     />
+                                                    <input
+                                                        aria-label="Purchase price"
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        placeholder="Purchase price"
+                                                        value={row.purchase_price ?? ""}
+                                                        onChange={(e) => updateCombinationInventory(combination, "purchase_price", e.target.value)}
+                                                        className="input input-bordered w-full"
+                                                    />
                                                 </div>
                                                 );
                                             })}
@@ -1356,7 +1382,7 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                 )}
                             </div>
                         )}
-                        {step === 2 && isVariantFeatureEnabled && hasVariant && !stockTrackingEnabled && (
+                        {step === 2 && effectiveHasVariant && !stockTrackingEnabled && (
                             <div className="space-y-4">
                                 <p>Product Title: {productTitle}</p>
                                 <VariantCombinationEditor
@@ -1366,10 +1392,11 @@ export default function ProductAddForm({ fetchData, onClose }) {
                                     combinations={variantSetup.combinations}
                                     onChange={setVariantSetup}
                                     showPricing={!stockTrackingEnabled}
+                                    showPurchasePrice
                                 />
                             </div>
                         )}
-                        {step === 3 && isSegmentationFeatureEnabled && hasSegment && (
+                        {step === 3 && effectiveHasSegment && (
                             <div className="space-y-4">
                                 <p>Product Title: {productTitle}</p>
                                 <div className="overflow-x-auto">
@@ -1449,7 +1476,26 @@ export default function ProductAddForm({ fetchData, onClose }) {
                         {step === 4 && (
                             <div>
                                 <p>Product Title: {productTitle}</p>
-                                {!stockTrackingEnabled && !hasVariant && (
+                                {(stockTrackingEnabled || !effectiveHasVariant) && (
+                                    <div className="form-control mt-4">
+                                        <label className="label" htmlFor="initial-purchase-price">
+                                            <span className="label-text font-medium">Purchase Price *</span>
+                                        </label>
+                                        <input
+                                            id="initial-purchase-price"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            {...register("initial_purchase_price", {
+                                                required: "Purchase price is required",
+                                                validate: (value) => Number.isFinite(Number(value)) && Number(value) >= 0 || "Purchase price must be zero or greater",
+                                            })}
+                                            className="input input-bordered w-full"
+                                        />
+                                        {errors.initial_purchase_price && <span className="text-error text-sm">{errors.initial_purchase_price.message}</span>}
+                                    </div>
+                                )}
+                                {!stockTrackingEnabled && !effectiveHasVariant && (
                                     <div className="mt-4 grid grid-cols-1 gap-4 rounded-lg border border-amber-200 bg-amber-50 p-4 md:grid-cols-2">
                                         <div className="form-control">
                                             <label className="label">

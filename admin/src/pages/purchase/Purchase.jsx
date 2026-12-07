@@ -86,6 +86,7 @@ export default function Purchase() {
   const [categoryList, setCategoryList] = useState([]);
   const [brandList, setBrandList] = useState([]);
   const [isPurchaseReturnEnabled, setIsPurchaseReturnEnabled] = useState(false);
+  const [stockInEnabled, setStockInEnabled] = useState(false);
 
   // Modal & Form
   const [selectedPurchase, setSelectedPurchase] = useState(null);
@@ -252,8 +253,13 @@ export default function Purchase() {
         (preference) => preference.code === "ftr_purchase_return"
       );
       setIsPurchaseReturnEnabled(!!purchaseReturnPreference?.is_active);
+      const stockInPreference = assignedPreferences.find(
+        (preference) => preference.code === "ftr_stock_in"
+      );
+      setStockInEnabled(!!stockInPreference?.is_active);
     } catch {
       setIsPurchaseReturnEnabled(false);
+      setStockInEnabled(false);
     }
   }, [accessToken]);
 
@@ -1077,7 +1083,7 @@ export default function Purchase() {
                 <PiStackMinus /> Purchase Return
               </button>
             )}
-            {stockTrackingEnabled && hasPermission("stock-in.create") && (
+            {stockInEnabled && stockTrackingEnabled && hasPermission("stock-in.create") && (
               <Link to="/purchases/create" className="inline-flex h-12 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100">
                 <PiPlus /> Stock In
               </Link>

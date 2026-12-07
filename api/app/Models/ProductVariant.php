@@ -15,6 +15,8 @@ class ProductVariant extends Model
 
     protected $guarded = [];
 
+    protected $casts = ['is_demo' => 'boolean'];
+
     public function attributes()
     {
         return $this->hasMany(VariantAttribute::class,'product_variant_id');

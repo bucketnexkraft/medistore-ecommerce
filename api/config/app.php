@@ -68,7 +68,7 @@ return [
 
     'demo_preview_url' => env(
         'DEMO_PREVIEW_URL',
-        rtrim(env('APP_FRONTEND_URL', env('FRONTEND_URL', 'http://localhost:5173')), '/') . '/template-preview'
+        env('DEMO_STOREFRONT_URL', 'http://127.0.0.1:3000')
     ),
 
     'asset_url' => env('ASSET_URL', null),

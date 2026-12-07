@@ -29,7 +29,7 @@ import {
 import { getUsers } from "../../api/users";
 import { hasPermission } from "../../utils/permissions";
 
-const ORDER_STATUS_OPTIONS = ["pending", "processing", "shipped", "delivered", "cancelled", "returned"];
+const ORDER_STATUS_OPTIONS = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled", "returned"];
 const PAYMENT_STATUS_OPTIONS = ["pending", "paid", "failed", "refunded"];
 
 const COURIER_PARTNERS = [
@@ -41,6 +41,7 @@ const COURIER_PARTNERS = [
 ];
 
 const QUICK_STATUS_ACTIONS = [
+  { label: "Confirmed", value: "confirmed" },
   { label: "Processing", value: "processing" },
   { label: "Shipped", value: "shipped" },
   { label: "Delivered", value: "delivered" },
@@ -63,6 +64,7 @@ const titleize = (value) =>
 
 const statusTone = {
   pending: "border-amber-200 bg-amber-50 text-amber-700",
+  confirmed: "border-emerald-200 bg-emerald-50 text-emerald-700",
   processing: "border-cyan-200 bg-cyan-50 text-cyan-700",
   shipped: "border-sky-200 bg-sky-50 text-sky-700",
   delivered: "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -95,20 +97,22 @@ const getInitials = (name) =>
 const getTrackingSteps = (status) => {
   const statusOrder = {
     pending: 1,
-    processing: 2,
-    shipped: 3,
-    delivered: 4,
+    confirmed: 2,
+    processing: 3,
+    shipped: 4,
+    delivered: 5,
     returned: 5,
     cancelled: 0,
   };
 
-  const currentStep = statusOrder[status] ?? 2;
+  const currentStep = statusOrder[status] ?? 1;
 
   return [
-    { id: 1, label: "Order Placed" },
-    { id: 2, label: "Processing" },
-    { id: 3, label: "Shipped" },
-    { id: 4, label: "Delivered" },
+    { id: 1, label: "Pending" },
+    { id: 2, label: "Confirmed" },
+    { id: 3, label: "Processing" },
+    { id: 4, label: "Shipped" },
+    { id: 5, label: "Delivered" },
   ].map((step) => ({
     ...step,
     completed: status !== "cancelled" && step.id <= currentStep,
@@ -1197,7 +1201,7 @@ export default function CourierOperations() {
                         </span>
                       </div>
 
-                      <div className="mt-4 grid gap-3 sm:grid-cols-4">
+                      <div className="mt-4 grid gap-3 sm:grid-cols-5">
                         {liveSteps.map((step) => (
                           <div
                             key={step.id}
@@ -1206,11 +1210,12 @@ export default function CourierOperations() {
                                 ? "border-slate-950 bg-slate-950 text-white shadow-[0_16px_36px_rgba(15,23,42,0.22)]"
                                 : step.completed
                                   ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : "border-slate-200 bg-slate-50 text-slate-400"
+                                  : "border-amber-200 bg-amber-50 text-amber-700"
                             }`}
                           >
                             <p className="text-[11px] font-semibold uppercase tracking-[0.16em]">Step {step.id}</p>
                             <p className="mt-2 text-sm font-semibold">{step.label}</p>
+                            <p className="mt-2 flex items-center gap-1 text-xs">{step.completed ? <PiCheckCircle size={14} /> : <PiClock size={14} />}{step.completed ? "Completed" : step.current ? "Current step" : "Pending"}</p>
                           </div>
                         ))}
                       </div>

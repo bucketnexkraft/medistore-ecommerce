@@ -54,6 +54,8 @@ class Product extends Model
         'group_purchase_discount_type',
         'group_purchase_minimum_user',
         'group_purchase_discount_amount',
+        'is_demo',
+        'e_category_id',
     ];
 
     public const DEMAND_TAGS = [
@@ -75,6 +77,7 @@ class Product extends Model
         'sales_channel' => 'array',
         'demand_tags' => 'array',
         'stock_visibility' => 'boolean',
+        'is_demo' => 'boolean',
         'is_featured' => 'boolean',
         'is_bundle' => 'boolean',
         'is_group_purchase_available' => 'boolean',
@@ -121,10 +124,10 @@ class Product extends Model
         // Optional: Cascade soft delete to related models
         static::deleting(function ($product) {
             if ($product->isForceDeleting()) {
-                // Permanent delete → also hard delete translations
+                // Permanent delete â†’ also hard delete translations
                 $product->translations()->forceDelete();
             } else {
-                // Soft delete → soft delete translations too
+                // Soft delete â†’ soft delete translations too
                 $product->translations()->delete();
             }
         });
@@ -190,6 +193,11 @@ class Product extends Model
 
     public function company(){
         return $this->belongsTo(Company::class, 'company_id', 'company_id');
+    }
+
+    public function eCategory()
+    {
+        return $this->belongsTo(ECategory::class, 'e_category_id');
     }
 
     public function inventory(){
@@ -277,3 +285,4 @@ class Product extends Model
         $this->slug = $slug;
     }
 }
+

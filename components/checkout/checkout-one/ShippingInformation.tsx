@@ -130,6 +130,16 @@ export function ShippingInformation({
 					</div>
 				) : null}
 
+                {!shouldShowForm && selectedSavedAddress ? (
+                    <div>
+                        <label className="mb-2 block text-sm font-medium" htmlFor="invoice-email">Email for invoice *</label>
+                        <input id="invoice-email" type="email" required value={data.email}
+                            onChange={(event) => handleChange("email", event.target.value)}
+                            className={getInputClassName("email")} />
+                        {errors?.email ? <p className="mt-2 text-sm text-rose-600">{errors.email}</p> : null}
+                    </div>
+                ) : null}
+
 				{shouldShowForm ? (
 					<>
 						<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -156,9 +166,10 @@ export function ShippingInformation({
 						</div>
 
 						<div>
-							<label className="block text-sm  font-medium mb-2">Email</label>
+							<label className="block text-sm  font-medium mb-2">Email *</label>
 								<input
 									type="email"
+									required
 									value={data.email}
 									onChange={(e) => handleChange("email", e.target.value)}
 									className={getInputClassName("email")}

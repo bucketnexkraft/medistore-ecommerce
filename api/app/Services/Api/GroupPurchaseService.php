@@ -24,22 +24,41 @@ class GroupPurchaseService
     {
         $limit = max(1, min((int) $request->query('limit', 12), 24));
         $selectedGroupId = trim((string) $request->query('group', ''));
-        $companyId = EcommerceCompanyContext::resolveCompanyIdForRequest($request)
-            ?? EcommerceCompanyContext::currentCompanyId();
         $demoOnly = $request->boolean('is_demo');
+        $companyId = $demoOnly
+            ? null
+            : (EcommerceCompanyContext::resolveCompanyIdForRequest($request)
+                ?? EcommerceCompanyContext::currentCompanyId());
         $cacheKey = sprintf('storefront:group-purchases:%s:%s:%d', $companyId ?: 'global', $demoOnly ? 'demo' : 'live', $limit);
 
-        $groupCards = Cache::remember($cacheKey, now()->addMinutes(2), function () use ($companyId, $limit, $demoOnly) {
+        $groupCards = Cache::remember($cacheKey, $demoOnly ? now()->addSeconds(3) : now()->addMinutes(2), function () use ($companyId, $limit, $demoOnly) {
             $products = Product::query()
+                ->when($demoOnly, fn ($query) => $query->withoutGlobalScope('company'))
                 ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
                 ->where('status', 1)
                 ->where('is_bundle', false)
                 ->where('is_group_purchase_available', true)
                 ->when($demoOnly, fn ($query) => $query->where('is_demo', true))
                 ->with([
-                    'category:id,title,slug',
-                    'brand:id,title',
-                    'inventory_items' => function ($builder) {
+                    'category' => function ($query) use ($demoOnly) {
+                        if ($demoOnly) {
+                            $query->withoutGlobalScope('company');
+                        }
+
+                        $query->select(['id', 'title', 'slug']);
+                    },
+                    'brand' => function ($query) use ($demoOnly) {
+                        if ($demoOnly) {
+                            $query->withoutGlobalScope('company');
+                        }
+
+                        $query->select(['id', 'title']);
+                    },
+                    'inventory_items' => function ($builder) use ($demoOnly) {
+                        if ($demoOnly) {
+                            $builder->withoutGlobalScope('company');
+                        }
+
                         $builder->select('id', 'product_id', 'price', 'quantity', 'created_at')
                             ->orderByDesc('created_at');
                     },
@@ -49,7 +68,8 @@ class GroupPurchaseService
                             ->latest('created_at');
                     },
                 ])
-                ->latest('created_at')
+                ->when($demoOnly, fn ($query) => $query->inRandomOrder())
+                ->when(! $demoOnly, fn ($query) => $query->latest('created_at'))
                 ->limit($limit)
                 ->get();
 
@@ -578,7 +598,7 @@ class GroupPurchaseService
                             ->whereIn('purchase_status', ['awaiting_purchases'])
                             ->whereDoesntHave('orders', function ($orderBuilder) {
                                 $orderBuilder
-                                    ->where('user_id', (string) Auth::id())
+                                    ->where('customer_id', (string) Auth::id())
                                     ->where('order_status', '!=', 'cancelled');
                             });
                     });
@@ -818,7 +838,7 @@ class GroupPurchaseService
         $orders = CustomerOrder::query()
             ->where('group_purchase_id', $group->id)
             ->where('order_status', '!=', 'cancelled')
-            ->get(['id', 'user_id', 'order_status']);
+            ->get(['id', 'customer_id', 'order_status']);
 
         $currentOrder = Auth::check()
             ? $orders->firstWhere('user_id', (string) Auth::id())

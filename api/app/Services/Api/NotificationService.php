@@ -34,8 +34,19 @@ class NotificationService
         return $user->unreadNotifications()->count();
     }
 
+    public function markRead(User $user, string $id): bool
+    {
+        $notification = $user->notifications()->where('id', $id)->first();
+        if (! $notification) {
+            return false;
+        }
+        $notification->markAsRead();
+
+        return true;
+    }
+
     public function markAllRead(User $user): void
     {
-        $user->unreadNotifications->markAsRead();
+        $user->unreadNotifications()->update(['read_at' => now()]);
     }
 }

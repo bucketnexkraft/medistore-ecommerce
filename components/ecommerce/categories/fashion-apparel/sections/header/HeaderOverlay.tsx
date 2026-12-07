@@ -3,10 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Handbag, Menu, Search, X } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { usePreviewNavigation } from "@/components/ecommerce/PreviewNavigationGuard";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AllCategoriesMegaMenu } from "@/components/common/AllCategoriesMegaMenu";
-import StorefrontCurrencySelector from "@/components/common/StorefrontCurrencySelector";
 import { apiFetch } from "@/lib/api-client";
 import { useAmount } from "@/lib/amount";
 import { useCart } from "@/lib/cart";
@@ -94,7 +94,7 @@ function SuggestionThumbnail({ src, alt }: { src: string | null; alt: string }) 
 }
 
 function ProductSearch({ placeholder, onClose, host, demoOnly }: { placeholder: string; onClose: () => void; host?: string | null; demoOnly?: boolean }) {
-	const router = useRouter();
+	const { push: navigate } = usePreviewNavigation();
 	const pathname = usePathname();
 	const { formatAmount } = useAmount();
 	const wrapperRef = useRef<HTMLFormElement>(null);
@@ -176,7 +176,7 @@ function ProductSearch({ placeholder, onClose, host, demoOnly }: { placeholder: 
 	const goToSuggestion = (suggestion: SearchSuggestion) => {
 		setSuggestionsOpen(false);
 		onClose();
-		router.push(suggestion.url);
+		navigate(suggestion.url);
 	};
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -306,7 +306,6 @@ function Navbar({ logo, actions, brandName, searchOpen, searchPlaceholder, onMen
 				</Link>
 
 				<div className="flex items-center gap-4 text-[#1b1b1b] sm:gap-9">
-					<StorefrontCurrencySelector />
 					{utilityActions.map((action) => {
 						const Icon = actionIcons[action.icon];
 						const className = "relative flex size-9 items-center justify-center transition-opacity hover:opacity-60";

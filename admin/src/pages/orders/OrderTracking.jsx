@@ -3,6 +3,8 @@ import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import {
   PiMagnifyingGlass,
+  PiClock,
+  PiCheckCircle,
   PiMapPin,
   PiPackage,
   PiPhone,
@@ -27,7 +29,7 @@ const getStepClassName = (step) => {
     return "border-emerald-200 bg-emerald-50 text-emerald-700";
   }
 
-  return "border-slate-200 bg-white text-slate-400";
+  return "border-amber-200 bg-amber-50 text-amber-700";
 };
 
 export default function OrderTracking() {
@@ -112,7 +114,7 @@ export default function OrderTracking() {
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-right">
                   <p className="text-xs uppercase tracking-[0.12em] text-slate-400">Status</p>
                   <p className="mt-1 text-lg font-semibold text-slate-900">
-                    {titleize(trackingData.order_status)}
+                    {titleize(trackingData.order_status)}{trackingData.order_status === "cancelled" && trackingData.cancelled_by ? " by " + titleize(trackingData.cancelled_by) : ""}
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
                     Estimated delivery: {trackingData.estimated_delivery || "N/A"}
@@ -120,7 +122,7 @@ export default function OrderTracking() {
                 </div>
               </div>
 
-              <div className="mt-6 grid gap-3 md:grid-cols-4">
+              <div className="mt-6 grid gap-3 md:grid-cols-5">
                 {(trackingData.tracking_steps || []).map((step) => (
                   <div
                     key={step.id}
@@ -130,6 +132,7 @@ export default function OrderTracking() {
                       Step {step.id}
                     </p>
                     <p className="mt-2 text-sm font-semibold">{step.label}</p>
+                    <p className="mt-2 flex items-center gap-1 text-xs">{step.completed ? <PiCheckCircle size={16} /> : <PiClock size={16} />}{step.completed ? "Completed" : step.current ? "Current step" : "Pending"}</p>
                   </div>
                 ))}
               </div>
@@ -213,7 +216,7 @@ export default function OrderTracking() {
                     Delivery Summary
                   </p>
                   <p className="text-lg font-semibold text-slate-900">
-                    {titleize(trackingData.order_status)}
+                    {titleize(trackingData.order_status)}{trackingData.order_status === "cancelled" && trackingData.cancelled_by ? " by " + titleize(trackingData.cancelled_by) : ""}
                   </p>
                 </div>
               </div>

@@ -20,7 +20,13 @@ const cacheKeyFor = (path: string, storefrontHost?: string | null) => {
 
 export async function fetchStorefrontJson<T = unknown>(path: string, storefrontHost?: string | null): Promise<T | null> {
 	const cacheKey = cacheKeyFor(path, storefrontHost);
-	const shouldBypassCache = path === "/preferences" || path === "/landing/social-auth";
+	// Product quantities can change after POS, stock-in, stock-out, or an
+	// order. Always read the current catalog response so it cannot disagree
+	// with the product detail page because of this in-memory 30-second cache.
+	const shouldBypassCache =
+		path === "/preferences" ||
+		path === "/landing/social-auth" ||
+		path.startsWith("/landing/products");
 
 	if (!shouldBypassCache && responseCache.has(cacheKey)) {
 		const cachedEntry = responseCache.get(cacheKey);

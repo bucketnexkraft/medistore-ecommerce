@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
 import { socialLinks as defaultSocialLinks, headerActions } from "@/data/header-data";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { usePreviewNavigation } from "@/components/ecommerce/PreviewNavigationGuard";
 import { AllCategoriesMegaMenu, prefetchMegaMenuCategories } from "@/components/common/AllCategoriesMegaMenu";
 import { apiFetch } from "@/lib/api-client";
 import { useAmount } from "@/lib/amount";
-import { useCurrency } from "@/components/providers/CurrencyProvider";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/components/providers/WishlistProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { icons as lucideIcons } from "lucide-react";
 import type { StorefrontChromeSection } from "@/lib/storefront-chrome";
 import { AccountAvatar } from "./AccountAvatar";
@@ -188,7 +189,7 @@ function CountBadge({ count }: { count: number }) {
 	}
 
 	return (
-		<span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-green px-1 text-[11px] font-bold leading-none text-white">
+		<span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF0000] px-1 text-[11px] font-bold leading-none text-white">
 			{count > 99 ? "99+" : count}
 		</span>
 	);
@@ -206,7 +207,7 @@ function resolveNavigation(section?: StorefrontChromeSection, initialData?: Head
 }
 
 function SearchAutocomplete({ mobile = false, placeholder = "Search any product...", host, demoOnly = false }: { mobile?: boolean; placeholder?: string; host?: string | null; demoOnly?: boolean }) {
-	const router = useRouter();
+	const { push: navigate } = usePreviewNavigation();
 	const pathname = usePathname();
 	const { formatAmount } = useAmount();
 	const wrapperRef = useRef<HTMLFormElement>(null);
@@ -282,7 +283,7 @@ function SearchAutocomplete({ mobile = false, placeholder = "Search any product.
 	const goToSuggestion = (suggestion: SearchSuggestion) => {
 		setOpen(false);
 		setQuery(suggestion.name);
-		router.push(suggestion.url);
+		navigate(suggestion.url);
 	};
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -398,10 +399,8 @@ function SearchAutocomplete({ mobile = false, placeholder = "Search any product.
 
 // ─── Top Bar (White Section) ────────────────────────────────────────────────
 function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false }: { brand: BrandState; socialLinks: SocialLinkState[]; searchPlaceholder: string; host?: string | null; demoOnly?: boolean }) {
-	const { currencies, selectedCurrency, setSelectedCurrency } = useCurrency();
 	const [languages, setLanguages] = useState<LanguageOption[]>(DEFAULT_LANGUAGE_OPTIONS);
 	const [selectedLanguage, setSelectedLanguage] = useState<LanguageOption>(DEFAULT_LANGUAGE_OPTIONS[0]);
-	const [currencyOpen, setCurrencyOpen] = useState(false);
 	const [languageOpen, setLanguageOpen] = useState(false);
 
 	useEffect(() => {
@@ -471,52 +470,13 @@ function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false 
 					</div>
 				</div>
 
-				{/* Right Section: Currency, Language, Social */}
+				{/* Right Section: Language, Social */}
 				<div className="ml-auto flex shrink-0 items-center gap-3">
-					{/* Currency Selector */}
-					<div className="relative hidden lg:block">
-						<button
-							onClick={() => {
-								setCurrencyOpen(!currencyOpen);
-								setLanguageOpen(false);
-							}}
-							className="flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
-						>
-							{selectedCurrency.label}
-							<Image
-								src="/images/header/chevron-down.svg"
-								alt=""
-								width={16}
-								height={16}
-								className={`transition-transform ${currencyOpen ? "rotate-180" : ""}`}
-							/>
-						</button>
-						{currencyOpen && (
-							<div className="absolute top-full right-0 z-50 mt-1 min-w-30 rounded-md border border-border bg-background py-1 shadow-lg">
-								{currencies.map((currency) => (
-									<button
-										key={currency.value}
-										onClick={() => {
-											setSelectedCurrency(currency);
-											setCurrencyOpen(false);
-										}}
-										className={`flex w-full px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent ${
-											selectedCurrency.value === currency.value ? "font-medium text-foreground" : "text-muted-foreground"
-										}`}
-									>
-										{currency.label}
-									</button>
-								))}
-							</div>
-						)}
-					</div>
-
 					{/* Language Selector */}
 					<div className="relative hidden lg:block">
 						<button
 							onClick={() => {
 								setLanguageOpen(!languageOpen);
-								setCurrencyOpen(false);
 							}}
 							className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
 						>
@@ -591,6 +551,7 @@ function BottomNav({
 	demoOnly?: boolean;
 }) {
 	const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
+	const { isAuthenticated } = useAuth();
 	// const buttonRef = useRef<HTMLButtonElement>(null);
 
 	const handleAllCategoriesClick = () => {
@@ -607,7 +568,7 @@ function BottomNav({
 
 	const pathname = usePathname();
 	const isWishlist = pathname === "/wishlist";
-	const accountHref = "/user-dashboard";
+	const accountHref = isAuthenticated ? "/user-dashboard" : "/signin";
 
 	return (
 		<div className="bg-primary-black">
@@ -653,12 +614,12 @@ function BottomNav({
 							className={`relative flex items-center gap-1.5  px-2 py-1.5 text-sm font-medium text-primary-black transition-colors h-9 bg-white hover:bg-white/80 ${
 								action.showLabel ? "rounded-full  px-3" : "w-9  rounded-full!"
 							}`}
-							aria-label={action.label}
+							aria-label={action.label === "Account" && !isAuthenticated ? "Sign in" : action.label}
 						>
-							{action.label === "Account" ? <AccountAvatar className="size-7" /> : <Image src={isWishlist && action.icon2 ? action.icon2 : action.icon} alt={action.label} width={20} height={20} />}
+							{action.label === "Account" && !isAuthenticated ? null : action.label === "Account" ? <AccountAvatar className="size-7" /> : <Image src={isWishlist && action.icon2 ? action.icon2 : action.icon} alt={action.label} width={20} height={20} />}
 							{action.label === "Cart" ? <CountBadge count={cartCount} /> : null}
 							{action.label === "Wishlist" ? <CountBadge count={wishlistCount} /> : null}
-							{action.showLabel && <span className="text-sm">{action.label}</span>}
+							{action.showLabel && <span className="text-sm">{action.label === "Account" && !isAuthenticated ? "Sign in" : action.label}</span>}
 						</Link>
 					))}
 				</div>
@@ -689,6 +650,7 @@ function MobileNav({
 }) {
 	const [open, setOpen] = useState(false);
 	const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
+	const { isAuthenticated } = useAuth();
 	const handleAllCategoriesClick = () => {
 		// setIsMegaMenuOpen(!isMegaMenuOpen);
 		// if (buttonRef.current) {
@@ -701,7 +663,7 @@ function MobileNav({
 		prefetchMegaMenuCategories(host, demoOnly);
 	};
 
-	const accountHref = "/user-dashboard";
+	const accountHref = isAuthenticated ? "/user-dashboard" : "/signin";
 
 	return (
 		<div className="flex items-center lg:hidden">
@@ -767,11 +729,11 @@ function MobileNav({
 								className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
 							>
 								<div className="relative flex size-8 items-center justify-center rounded-full bg-gray-200">
-									{action.label === "Account" ? <AccountAvatar className="size-8" /> : <Image src={action.icon} alt={action.label} width={18} height={18} />}
+									{action.label === "Account" && !isAuthenticated ? null : action.label === "Account" ? <AccountAvatar className="size-8" /> : <Image src={action.icon} alt={action.label} width={18} height={18} />}
 									{action.label === "Cart" ? <CountBadge count={cartCount} /> : null}
 									{action.label === "Wishlist" ? <CountBadge count={wishlistCount} /> : null}
 								</div>
-								<span>{action.label}</span>
+								<span>{action.label === "Account" && !isAuthenticated ? "Sign in" : action.label}</span>
 							</Link>
 						))}
 					</div>
@@ -816,8 +778,9 @@ export default function Header({ initialData, section, host, demoOnly }: HeaderP
 	const [hasBuilderHeader, setHasBuilderHeader] = useState<boolean | null>(initialData?.hasBuilderHeader ?? Boolean(section));
 	const { count: cartCount } = useCart();
 	const { count: wishlistCount } = useWishlist();
+	const { isAuthenticated } = useAuth();
 	const pathname = usePathname();
-	const mobileAccountHref = "/user-dashboard";
+	const mobileAccountHref = isAuthenticated ? "/user-dashboard" : "/signin";
 
 	// Metadata is resolved server-side with the storefront host. Use it immediately
 	// as a client fallback so the platform default never remains in the header while
@@ -896,7 +859,7 @@ export default function Header({ initialData, section, host, demoOnly }: HeaderP
 						<Image src="/images/header/shopping-bag.svg" alt="Cart" width={20} height={20} className="" />
 						<CountBadge count={cartCount} />
 					</Link>
-					<Link href={mobileAccountHref} className="rounded-md p-2 transition-colors hover:bg-accent" aria-label="Account">
+					<Link href={mobileAccountHref} className="rounded-md p-2 transition-colors hover:bg-accent" aria-label={isAuthenticated ? "Account" : "Sign in"}>
 						<AccountAvatar className="size-7" />
 					</Link>
 					<MobileNav brand={brand} socialLinks={socialLinks} cartCount={cartCount} wishlistCount={wishlistCount} navItems={navItems} host={host} demoOnly={demoOnly} />

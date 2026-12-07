@@ -4,12 +4,12 @@ import Image, { type ImageProps } from "next/image";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import Link from "next/link";
 import { createElement, FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { usePreviewNavigation } from "@/components/ecommerce/PreviewNavigationGuard";
 import { ChevronDown, Heart, Menu, Search, ShoppingBag, UserRound, icons as lucideIcons } from "lucide-react";
 import { AllCategoriesMegaMenu, prefetchMegaMenuCategories } from "@/components/common/AllCategoriesMegaMenu";
 import type { EcommerceChromeComponentProps } from "@/components/ecommerce/categories/chrome-registry";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { useCurrency } from "@/components/providers/CurrencyProvider";
 import { useWishlist } from "@/components/providers/WishlistProvider";
 import { getDashboardPath, readStoredAuthToken, readStoredAuthUser } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
@@ -66,7 +66,7 @@ function HeaderImage({ fallback, alt, ...props }: ImageProps & { fallback?: stri
 type SearchSuggestion = { id: string; code?: string | null; name: string; thumbnail: string | null; category: string | null; price: number; url: string };
 
 function SearchAutocomplete({ mobile = false, placeholder, host, demoOnly = false }: { mobile?: boolean; placeholder: string; host: string | null; demoOnly?: boolean }) {
-	const router = useRouter();
+	const { push: navigate } = usePreviewNavigation();
 	const pathname = usePathname();
 	const searchPath = useRef(pathname);
 	const { formatAmount } = useAmount();
@@ -110,7 +110,7 @@ function SearchAutocomplete({ mobile = false, placeholder, host, demoOnly = fals
 		return () => { controller.abort(); window.clearTimeout(timeout); };
 	}, [demoOnly, host, mobile, query, pathname]);
 
-	const choose = (item: SearchSuggestion) => { setOpen(false); setActiveIndex(-1); setQuery(item.name); router.push(item.url); };
+	const choose = (item: SearchSuggestion) => { setOpen(false); setActiveIndex(-1); setQuery(item.name); navigate(item.url); };
 	const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (suggestions[activeIndex]) choose(suggestions[activeIndex]); else if (suggestions[0]) choose(suggestions[0]); };
 	const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
 		if (!open || !suggestions.length) return;
@@ -193,9 +193,7 @@ export default function HeaderGadgetsTwo({ section, host, initialData, demoOnly 
 	const [selectedLanguage, setSelectedLanguage] = useState<LanguageOption>(DEFAULT_LANGUAGES[0]);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [mobileNavOpen, setMobileNavOpen] = useState(false);
-	const [currencyOpen, setCurrencyOpen] = useState(false);
 	const [languageOpen, setLanguageOpen] = useState(false);
-	const { currencies, selectedCurrency, setSelectedCurrency } = useCurrency();
 	const { count: cartCount } = useCart();
 	const { count: wishlistCount } = useWishlist();
 	const { isAuthenticated, isLoading, user } = useAuth();
@@ -221,12 +219,12 @@ export default function HeaderGadgetsTwo({ section, host, initialData, demoOnly 
 	useEffect(() => {
 		const closeSelectors = (event: PointerEvent) => {
 			if (selectorsRef.current?.contains(event.target as Node)) return;
-			setCurrencyOpen(false);
+
 			setLanguageOpen(false);
 		};
 		const closeOnEscape = (event: globalThis.KeyboardEvent) => {
 			if (event.key === "Escape") {
-				setCurrencyOpen(false);
+
 				setLanguageOpen(false);
 			}
 		};
@@ -281,12 +279,8 @@ export default function HeaderGadgetsTwo({ section, host, initialData, demoOnly 
 			<Link className="flex min-w-0 shrink-0 items-center gap-2" href="/" aria-label={brand.name}>{brand.logoUrl ? <HeaderImage unoptimized src={brand.logoUrl} alt={`${brand.name} logo`} width={36} height={36} className="h-9 w-9 object-contain" /> : null}<span className="truncate text-2xl font-black tracking-tight">{brand.name}</span></Link>
 			{content.show_search === false ? <div /> : <div className="w-full max-w-[708px] justify-self-center"><SearchAutocomplete placeholder={placeholder} host={host} demoOnly={demoOnly} /></div>}
 			<div ref={selectorsRef} className="hidden items-center gap-5 text-sm lg:flex">
-				<div className="relative border-r border-white/70 pr-5">
-					<button type="button" aria-expanded={currencyOpen} className="flex items-center gap-2" onClick={() => { setCurrencyOpen(!currencyOpen); setLanguageOpen(false); }}>{selectedCurrency.label}<ChevronDown size={14} className={currencyOpen ? "rotate-180" : ""} /></button>
-					{currencyOpen ? <div className="absolute right-0 top-full z-50 mt-2 min-w-36 rounded-md border bg-white py-1 text-[#242424] shadow-lg">{currencies.map((item) => <button key={item.value} type="button" className={`block w-full px-3 py-2 text-left hover:bg-gray-100 ${selectedCurrency.value === item.value ? "font-semibold" : ""}`} onClick={() => { setSelectedCurrency(item); setCurrencyOpen(false); }}>{item.label}</button>)}</div> : null}
-				</div>
 				{selectedLanguage ? <div className="relative">
-					<button type="button" aria-expanded={languageOpen} className="flex items-center gap-2" onClick={() => { setLanguageOpen(!languageOpen); setCurrencyOpen(false); }}>
+					<button type="button" aria-expanded={languageOpen} className="flex items-center gap-2" onClick={() => { setLanguageOpen(!languageOpen);  }}>
 						{selectedLanguage.flag ? <HeaderImage unoptimized src={selectedLanguage.flag} alt="" width={24} height={16} className="h-4 w-6 object-contain" /> : null}{selectedLanguage.label}<ChevronDown size={14} className={languageOpen ? "rotate-180" : ""} />
 					</button>
 					{languageOpen ? <div className="absolute right-0 top-full z-50 mt-2 min-w-36 rounded-md border bg-white py-1 text-[#242424] shadow-lg">{languages.map((item) => <button key={item.value} type="button" className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-gray-100 ${selectedLanguage.value === item.value ? "font-semibold" : ""}`} onClick={() => { setSelectedLanguage(item); window.localStorage.setItem(LANGUAGE_STORAGE_KEY, item.value); setLanguageOpen(false); }}>{item.flag ? <HeaderImage unoptimized src={item.flag} alt="" width={20} height={14} className="object-contain" /> : null}{item.label}</button>)}</div> : null}
@@ -326,10 +320,6 @@ export default function HeaderGadgetsTwo({ section, host, initialData, demoOnly 
 				</div>
 				<div className="mt-5 border-t pt-5">
 					<p className="mb-3 text-sm font-semibold">Preferences</p>
-					<label className="mb-1 text-xs text-gray-500" htmlFor="gadgets-two-mobile-currency">Currency</label>
-					<select id="gadgets-two-mobile-currency" value={selectedCurrency.value} onChange={(event) => { const currency = currencies.find((item) => item.value === event.target.value); if (currency) setSelectedCurrency(currency); }} className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm">
-						{currencies.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-					</select>
 					<label className="mb-1 mt-3 block text-xs text-gray-500" htmlFor="gadgets-two-mobile-language">Language</label>
 					<select id="gadgets-two-mobile-language" value={selectedLanguage.value} onChange={(event) => { const language = languages.find((item) => item.value === event.target.value); if (language) { setSelectedLanguage(language); window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language.value); } }} className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm">
 						{languages.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
@@ -346,5 +336,5 @@ export default function HeaderGadgetsTwo({ section, host, initialData, demoOnly 
 }
 
 function Badge({ count }: { count: number }) {
-	return count > 0 ? <span className="absolute -right-1 -top-1 rounded-full bg-[#f49b44] px-1 text-[10px] font-bold">{count > 99 ? "99+" : count}</span> : null;
+	return count > 0 ? <span className="absolute -right-1 -top-1 rounded-full bg-[#FF0000] px-1 text-[10px] font-bold text-white">{count > 99 ? "99+" : count}</span> : null;
 }

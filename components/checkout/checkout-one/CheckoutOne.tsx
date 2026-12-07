@@ -127,7 +127,7 @@ function getGroupCheckoutUnavailableMessage(groupPurchase: GroupCheckoutDetails)
 	return "This group purchase is not currently accepting member orders.";
 }
 
-export function CheckoutOne() {
+export function CheckoutOne({ previewMode = false }: { previewMode?: boolean }) {
 	const router = useRouter();
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
@@ -154,6 +154,15 @@ export function CheckoutOne() {
 	const resolvedToken = token || readStoredAuthToken();
 
 	useEffect(() => {
+		if (previewMode) {
+			setGuestCheckoutAllowed(true);
+			setSupportsPaymentGateway(false);
+			setSupportsLocationDelivery(false);
+			setDefaultDeliveryCharge(0);
+			setIsLoadingCheckoutSettings(false);
+			return;
+		}
+
 		let ignore = false;
 
 		const loadCheckoutSettings = async () => {
@@ -195,7 +204,7 @@ export function CheckoutOne() {
 		return () => {
 			ignore = true;
 		};
-	}, []);
+	}, [previewMode]);
 
 	useEffect(() => {
 		if (!supportsPaymentGateway) {
@@ -239,6 +248,12 @@ export function CheckoutOne() {
 	}, [supportsPaymentGateway]);
 
 	useEffect(() => {
+		if (previewMode) {
+			setGroupPurchase(null);
+			setIsGroupLoading(false);
+			return;
+		}
+
 		if (!groupPurchaseId || !resolvedToken || !isAuthenticated) {
 			setGroupPurchase(null);
 			setIsGroupLoading(false);
@@ -284,7 +299,7 @@ export function CheckoutOne() {
 		return () => {
 			ignore = true;
 		};
-	}, [groupPurchaseId, isAuthenticated, resolvedToken]);
+	}, [groupPurchaseId, isAuthenticated, resolvedToken, previewMode]);
 
 	const handleDataChange = useCallback((data: { shipping: ShippingFormData; billing: BillingData; delivery: CheckoutDeliverySelection }) => {
 		setBuyerData(data);
@@ -335,12 +350,18 @@ export function CheckoutOne() {
 
 		if (!data) {
 			nextShippingErrors.firstName = "First name is required.";
+			nextShippingErrors.email = "Email is required to send your invoice.";
 			nextShippingErrors.phone = "Phone number is required.";
 			nextShippingErrors.address = "Address is required.";
 			nextShippingErrors.city = "City is required.";
 			nextShippingErrors.country = "Country is required.";
 		} else {
 			if (!data.shipping.firstName.trim()) nextShippingErrors.firstName = "First name is required.";
+			if (!data.shipping.email.trim()) {
+				nextShippingErrors.email = "Email is required to send your invoice.";
+			} else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.shipping.email.trim())) {
+                nextShippingErrors.email = "Enter a valid email address.";
+            }
 			if (!data.shipping.phone.trim()) {
 				nextShippingErrors.phone = "Phone number is required.";
 			} else if (!isValidPhoneNumber(data.shipping.phone)) {
@@ -474,6 +495,14 @@ export function CheckoutOne() {
 
 	const handleCompleteOrder = async () => {
 		if (isLoading || isSubmitting || isGroupLoading || isLoadingCheckoutSettings) {
+			return;
+		}
+
+		if (previewMode) {
+			toast({
+				title: "Preview checkout",
+				description: "Checkout is available for preview only. No order or payment will be submitted.",
+			});
 			return;
 		}
 
@@ -663,6 +692,11 @@ export function CheckoutOne() {
 	return (
 		<div className="min-h-screen">
 			<div className="section py-14">
+				{previewMode ? (
+					<div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+						Preview checkout is for display only. Order placement and payment are disabled.
+					</div>
+				) : null}
 				<div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 xl:px-12">
 					{/* Left Column - Buyer Information */}
 					<div>
@@ -695,6 +729,7 @@ export function CheckoutOne() {
 							onCouponChange={setCouponCode}
 							onCompleteOrder={handleCompleteOrder}
 							isSubmitting={isSubmitting}
+							previewMode={previewMode}
 							shippingContext={effectiveDeliverySelection}
 							overrideItems={groupPurchase ? groupOrderItems : null}
 							overrideTotals={groupPurchase ? groupTotals : null}
@@ -705,7 +740,9 @@ export function CheckoutOne() {
 									: null
 							}
 							buttonLabel={
-								supportsPaymentGateway && buyerData?.billing.paymentMethod === "gateway"
+								previewMode
+									? "Preview only - order disabled"
+									: supportsPaymentGateway && buyerData?.billing.paymentMethod === "gateway"
 									? "Continue to Payment"
 									: groupPurchase
 										? "Place Group Order"

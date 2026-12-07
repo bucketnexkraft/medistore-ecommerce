@@ -15,7 +15,8 @@ class InventoryHistory extends Model
     protected $fillable = [
         'type', 
         'company_id', 
-        'invoice_id', 
+        'invoice_id',
+        'ecommerce_invoice_item_id',
         'lot_number', 
         'inventory_id', 
         'product_id', 

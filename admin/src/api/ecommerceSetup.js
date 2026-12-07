@@ -19,6 +19,15 @@ export const getPublicEcommerceTemplatePreview = async (templateId) => {
   return response.data;
 };
 
+export const getPublicEcommerceTemplatePreviewByToken = async (token, signal) => {
+  const api = axiosInstance();
+  const response = await api.get("/storefront/ecommerce-setup/public-preview-token", {
+    params: { template_id: token },
+    signal,
+  });
+  return response.data;
+};
+
 export const applyEcommerceTemplate = async (accessToken, payload) => {
   const api = axiosInstance(accessToken);
   const response = await api.post("/storefront/ecommerce-setup/apply-template", payload);

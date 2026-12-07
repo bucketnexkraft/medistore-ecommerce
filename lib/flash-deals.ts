@@ -77,7 +77,7 @@ export async function fetchFlashDealsSectionServer(host: string | null, limit = 
 		const safeLimit = Math.max(1, Math.min(limit, 12));
 		const demoParam = demoOnly ? "&is_demo=1" : "";
 		const response = await serverApiFetch(`/landing/sections/flash-deals?limit=${safeLimit}${demoParam}`, host, {
-			next: { revalidate: 120 },
+			...(demoOnly ? { cache: "no-store" as const } : { next: { revalidate: 120 } }),
 		});
 
 		if (!response.ok) {

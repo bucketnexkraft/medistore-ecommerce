@@ -53,7 +53,7 @@ export default function EditProductModal({
     const [variantInventory, setVariantInventory] = useState([]);
     const [variantSetup, setVariantSetup] = useState({
         dimensions: [{ variant: null, options: [] }],
-        combinations: [{ values: {}, quantity: "", selling_price: "" }],
+        combinations: [{ values: {}, quantity: "", selling_price: "", purchase_price: "" }],
     });
     const [isBarcodeCameraActive, setIsBarcodeCameraActive] = useState(false);
     const [isImageCameraActive, setIsImageCameraActive] = useState(false);
@@ -68,6 +68,7 @@ export default function EditProductModal({
     const [galleryFiles, setGalleryFiles] = useState([]);
     const [galleryPreviews, setGalleryPreviews] = useState([]);
     const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
+    const shouldUseStepFlow = Boolean(viewInStep || editableData);
     const webcamRef = useRef(null);
     const quaggaTimeoutRef = useRef(null);
     const quaggaInitializedRef = useRef(false);
@@ -105,6 +106,7 @@ export default function EditProductModal({
             group_purchase_discount_amount: 0,
             initial_quantity: "",
             initial_selling_price: "",
+            initial_purchase_price: "",
         },
     });
 
@@ -273,8 +275,12 @@ export default function EditProductModal({
         )
         : true;
     const isFeatureEnabled = (value) => value === 1 || value === true || value === "1" || value === "true";
+    const isCategoryFeatureEnabled = isFeatureEnabled(productSettings.has_category);
+    const isBrandFeatureEnabled = isFeatureEnabled(productSettings.has_brand);
     const isVariantFeatureEnabled = isFeatureEnabled(productSettings.has_variant);
     const isSegmentationFeatureEnabled = isFeatureEnabled(productSettings.has_segmentation);
+    const effectiveHasVariant = isVariantFeatureEnabled && hasVariant;
+    const effectiveHasSegment = isSegmentationFeatureEnabled && hasSegment;
 
     const { fields, prepend, remove, replace } = useFieldArray({
         control,
@@ -476,12 +482,41 @@ export default function EditProductModal({
 
     const renderInitialInventoryFields = () => {
         if (stockTrackingEnabled) {
-            return null;
+            const combinations = effectiveHasVariant ? getVariantCombinations() : [];
+            return (
+                <div className="mt-4 rounded-lg border border-gray-200 p-4">
+                    {effectiveHasVariant ? (
+                        <div className="space-y-3">
+                            {combinations.map((combination) => {
+                                const row = inventoryForCombination(combination);
+                                return (
+                                    <div key={combinationKey(combination)} className="form-control">
+                                        <label className="label">
+                                            <span className="label-text font-medium">
+                                                {Object.entries(combination).map(([key, value]) => key + ": " + value).join(", ")} — Purchase Price
+                                            </span>
+                                        </label>
+                                        <input aria-label="Purchase price" type="number" readOnly
+                                            value={row.purchase_price ?? ""} className="input input-bordered w-full" />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <div className="form-control">
+                            <label className="label"><span className="label-text font-medium">Purchase Price</span></label>
+                            <input aria-label="Purchase price" type="number" readOnly
+                                value={watch("initial_purchase_price") ?? ""} className="input input-bordered w-full" />
+                        </div>
+                    )}
+                    <p className="mt-2 text-sm text-gray-500">Purchase prices are managed through stock purchases.</p>
+                </div>
+            );
         }
 
-        if (!hasVariant) {
+        if (!effectiveHasVariant) {
             return (
-                <div className="mt-4 grid grid-cols-1 gap-4 rounded-lg border border-amber-200 bg-amber-50 p-4 md:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-4 rounded-lg border border-amber-200 bg-amber-50 p-4 md:grid-cols-3">
                     <div className="form-control">
                         <label className="label"><span className="label-text font-medium">Quantity *</span></label>
                         <input type="number" min="0" step="1" disabled={mode}
@@ -499,13 +534,22 @@ export default function EditProductModal({
                         <input type="number" min="0" step="0.01" disabled={mode}
                             {...register("initial_selling_price")} className="input input-bordered w-full" />
                     </div>
+                    <div className="form-control">
+                        <label className="label"><span className="label-text font-medium">Purchase Price *</span></label>
+                        <input type="number" min="0" step="0.01" disabled={mode}
+                            {...register("initial_purchase_price", {
+                                required: "Purchase price is required",
+                                validate: (value) => Number.isFinite(Number(value)) && Number(value) >= 0 || "Purchase price must be zero or greater",
+                            })} className="input input-bordered w-full" />
+                        {errors.initial_purchase_price && <span className="text-error text-sm">{errors.initial_purchase_price.message}</span>}
+                    </div>
                 </div>
             );
         }
 
         return (
             <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
-                <p className="mb-3 font-medium text-amber-900">Quantity and selling price per combination</p>
+                <p className="mb-3 font-medium text-amber-900">Quantity, selling price and purchase price per combination</p>
                 <div className="space-y-2">
                     {getVariantCombinations().map((combination) => {
                         const row = inventoryForCombination(combination);
@@ -520,6 +564,9 @@ export default function EditProductModal({
                             <input type="number" min="0" step="0.01" placeholder="Selling price" disabled={mode}
                                 value={row.selling_price ?? ""}
                                 onChange={(e) => updateCombinationInventory(combination, "selling_price", e.target.value)} className="input input-bordered w-full" />
+                            <input aria-label="Purchase price" type="number" min="0" step="0.01" placeholder="Purchase price" disabled={mode}
+                                value={row.purchase_price ?? ""}
+                                onChange={(e) => updateCombinationInventory(combination, "purchase_price", e.target.value)} className="input input-bordered w-full" />
                         </div>
                         );
                     })}
@@ -548,17 +595,19 @@ export default function EditProductModal({
         let isValid = false;
 
         if (step === 1) {
-            const stepOneFields = ["name", "sku", "category_id", "brand_id", "vat"];
+            const stepOneFields = ["name", "sku", "vat"];
+            if (isCategoryFeatureEnabled) stepOneFields.push("category_id");
+            if (isBrandFeatureEnabled) stepOneFields.push("brand_id");
             if (isUnitFeatureEnabled) {
                 stepOneFields.push("unit_id");
             }
             isValid = await trigger(stepOneFields);
             if (!isValid) return;
-            if (isVariantFeatureEnabled && hasVariant) {
+            if (effectiveHasVariant) {
                 setStep(2);
                 return;
             }
-            if (isSegmentationFeatureEnabled && hasSegment) {
+            if (effectiveHasSegment) {
                 setStep(3);
                 return;
             }
@@ -589,7 +638,7 @@ export default function EditProductModal({
                     return;
                 }
             }
-            if (isSegmentationFeatureEnabled && hasSegment) {
+            if (effectiveHasSegment) {
                 setStep(3);
                 return;
             }
@@ -613,11 +662,11 @@ export default function EditProductModal({
         if (step <= 1) return;
 
         if (step === 4) {
-            if (isSegmentationFeatureEnabled && hasSegment) {
+            if (effectiveHasSegment) {
                 setStep(3);
                 return;
             }
-            if (isVariantFeatureEnabled && hasVariant) {
+            if (effectiveHasVariant) {
                 setStep(2);
                 return;
             }
@@ -626,7 +675,7 @@ export default function EditProductModal({
         }
 
         if (step === 3) {
-            if (isVariantFeatureEnabled && hasVariant) {
+            if (effectiveHasVariant) {
                 setStep(2);
                 return;
             }
@@ -837,6 +886,7 @@ export default function EditProductModal({
                     group_purchase_discount_amount: Number(sourceData.group_purchase_discount_amount || 0),
                     initial_quantity: baseInventory?.quantity ?? "",
                     initial_selling_price: baseInventory?.price ?? "",
+                    initial_purchase_price: baseInventory?.purchase_price ?? 0,
                 });
                 setHasVariant(normalizeBoolean(sourceData.has_variant));
                 setHasSegment(normalizeBoolean(sourceData.has_segment));
@@ -918,6 +968,7 @@ export default function EditProductModal({
                             values: combination,
                             quantity: item?.quantity ?? "",
                             selling_price: item?.price ?? "",
+                            purchase_price: item?.purchase_price ?? 0,
                         };
                     }),
                 });
@@ -1205,29 +1256,33 @@ export default function EditProductModal({
         try {
             const formData = new FormData();
             const formattedVariants = formatVariantsForRequest();
-            const normalizedSegments = hasSegment ? normalizeSegmentsForRequest(data.segments) : [];
+            const normalizedSegments = effectiveHasSegment ? normalizeSegmentsForRequest(data.segments) : [];
 
             if (!stockTrackingEnabled && !mode) {
-                if (hasVariant) {
+                if (effectiveHasVariant) {
                     const combinations = getVariantCombinations();
                     const incompleteVariant = combinations.some((combination) => {
                         const row = inventoryForCombination(combination);
                         return row.quantity === "" || row.selling_price === "" ||
                             Number(row.quantity) < 0 || !Number.isInteger(Number(row.quantity)) ||
-                            Number(row.selling_price) < 0;
+                            Number(row.selling_price) < 0 ||
+                            row.purchase_price == null || row.purchase_price === "" ||
+                            !Number.isFinite(Number(row.purchase_price)) || Number(row.purchase_price) < 0;
                     });
                     if (combinations.length === 0 || incompleteVariant) {
-                        toast.error("Add quantity and selling price for every combination.");
+                        toast.error("Add quantity, selling price and purchase price for every combination.");
                         setStep(2);
                         return;
                     }
-                } else if (data.initial_quantity === "" || data.initial_selling_price === "") {
-                    toast.error("Add quantity and selling price.");
+                } else if (data.initial_quantity === "" || data.initial_selling_price === "" ||
+                    data.initial_purchase_price == null || data.initial_purchase_price === "" ||
+                    !Number.isFinite(Number(data.initial_purchase_price)) || Number(data.initial_purchase_price) < 0) {
+                    toast.error("Add quantity, selling price and purchase price.");
                     return;
                 }
             }
 
-            if (hasSegment && normalizedSegments.length === 0) {
+            if (effectiveHasSegment && normalizedSegments.length === 0) {
                 toast.error("Please add at least one complete segment.");
                 setStep(3);
                 return;
@@ -1236,8 +1291,12 @@ export default function EditProductModal({
             formData.append("variant", JSON.stringify(formattedVariants));
             formData.append("name", data.name);
             formData.append("sku", data.sku);
-            formData.append("category_id", data.category_id);
-            formData.append("brand_id", data.brand_id);
+            if (isCategoryFeatureEnabled && data.category_id) {
+                formData.append("category_id", data.category_id);
+            }
+            if (isBrandFeatureEnabled && data.brand_id) {
+                formData.append("brand_id", data.brand_id);
+            }
             if (isUnitFeatureEnabled && data.unit_id) {
                 formData.append("unit_id", data.unit_id);
             }
@@ -1254,9 +1313,9 @@ export default function EditProductModal({
                         : []
                 )
             );
-            formData.append("has_variant", hasVariant ? 1 : 0);
+            formData.append("has_variant", effectiveHasVariant ? 1 : 0);
             if (!stockTrackingEnabled && !mode) {
-                if (hasVariant) {
+                if (effectiveHasVariant) {
                     formData.append("initial_inventory", JSON.stringify(
                         getVariantCombinations().map((combination) => {
                             const row = inventoryForCombination(combination);
@@ -1264,20 +1323,22 @@ export default function EditProductModal({
                                 variant_id: combination,
                                 quantity: Number(row.quantity || 0),
                                 selling_price: Number(row.selling_price || 0),
+                                purchase_price: Number(row.purchase_price),
                             };
                         })
                     ));
                 } else {
                     formData.append("initial_quantity", data.initial_quantity);
                     formData.append("initial_selling_price", data.initial_selling_price);
+                    formData.append("initial_purchase_price", data.initial_purchase_price);
                 }
             }
-            if (hasVariant && !stockTrackingEnabled) {
+            if (effectiveHasVariant && !stockTrackingEnabled) {
                 formData.append("variant_combinations", JSON.stringify(getVariantCombinations()));
             }
-            formData.append("has_segment", hasSegment ? 1 : 0);
+            formData.append("has_segment", effectiveHasSegment ? 1 : 0);
             formData.append("segments", JSON.stringify(normalizedSegments));
-            if (hasSegment) {
+            if (effectiveHasSegment) {
                 normalizedSegments.forEach((segment, index) => {
                     formData.append(`segments_array[${index}][name]`, segment.name || "");
                     formData.append(`segments_array[${index}][value]`, segment.value || "");
@@ -1344,7 +1405,7 @@ export default function EditProductModal({
                 setVariantPairs([{ variant: null, value: null, options: [] }]);
                 setVariantSetup({
                     dimensions: [{ variant: null, options: [] }],
-                    combinations: [{ values: {}, quantity: "", selling_price: "" }],
+                    combinations: [{ values: {}, quantity: "", selling_price: "", purchase_price: "" }],
                 });
                 setStatus(false);
                 setEditableData(null);
@@ -1390,7 +1451,7 @@ export default function EditProductModal({
         setVariantPairs([{ variant: null, value: null, options: [] }]);
         setVariantSetup({
             dimensions: [{ variant: null, options: [] }],
-            combinations: [{ values: {}, quantity: "", selling_price: "" }],
+            combinations: [{ values: {}, quantity: "", selling_price: "", purchase_price: "" }],
         });
         setPreviewImage(null);
         setFeaturedPreviewImage(null);
@@ -1433,7 +1494,7 @@ export default function EditProductModal({
                         <h3 className="font-bold text-lg">{mode ? "View Product" : "Edit Product"}</h3>
                     </div>
                     <div className="mt-10">
-                        {!viewInStep ? (
+                        {!shouldUseStepFlow ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div className="form-control col-span-2">
                                     <label className="label">Product Title *</label>
@@ -1503,11 +1564,11 @@ export default function EditProductModal({
                                         </div>
                                     )}
                                 </div>
-                                <div className="form-control col-span-1">
-                                    <label className="label">Category *</label>
+                                {isCategoryFeatureEnabled && <div className="form-control col-span-1">
+                                    <label className="label">Category</label>
                                     <div className="flex gap-2">
                                         <select
-                                            {...register("category_id", { required: "Category is required" })}
+                                            {...register("category_id")}
                                             className="select select-bordered w-full"
                                             disabled={mode}
                                         >
@@ -1530,12 +1591,12 @@ export default function EditProductModal({
                                     {errors.category_id && (
                                         <span className="text-error text-sm mt-1">{errors.category_id.message}</span>
                                     )}
-                                </div>
-                                <div className="form-control">
-                                    <label className="label">Brand *</label>
+                                </div>}
+                                {isBrandFeatureEnabled && <div className="form-control">
+                                    <label className="label">Brand</label>
                                     <div className="flex gap-2">
                                         <select
-                                            {...register("brand_id", { required: "Brand is required" })}
+                                            {...register("brand_id")}
                                             className="select select-bordered w-full"
                                             disabled={mode}
                                         >
@@ -1556,12 +1617,12 @@ export default function EditProductModal({
                                         </button>
                                     </div>
                                     {errors.brand_id && <span className="text-error">{errors.brand_id.message}</span>}
-                                </div>
+                                </div>}
                                 {isUnitFeatureEnabled && (
                                     <div className="form-control">
-                                        <label className="label">Unit *</label>
+                                        <label className="label">Unit</label>
                                         <select
-                                            {...register("unit_id", { required: "Unit is required" })}
+                                            {...register("unit_id")}
                                             className="select select-bordered w-full"
                                             disabled={mode}
                                         >
@@ -1603,7 +1664,7 @@ export default function EditProductModal({
                                 </div>
                                 {renderGroupPurchaseField()}
                                 <div className="col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-                                    <div className="flex items-center gap-4 pb-1">
+                                    {isVariantFeatureEnabled && <div className="flex items-center gap-4 pb-1">
                                         <input
                                             type="checkbox"
                                             className="toggle toggle-primary"
@@ -1615,8 +1676,8 @@ export default function EditProductModal({
                                         <label htmlFor="hasVariant" className="me-4">
                                             Add Variant
                                         </label>
-                                    </div>
-                                    <div className="flex items-center gap-4 pb-1">
+                                    </div>}
+                                    {isSegmentationFeatureEnabled && <div className="flex items-center gap-4 pb-1">
                                         <input
                                             type="checkbox"
                                             className="toggle toggle-primary"
@@ -1628,7 +1689,7 @@ export default function EditProductModal({
                                         <label htmlFor="hasSegment" className="me-4">
                                             Add Segmentations
                                         </label>
-                                    </div>
+                                    </div>}
                                     <div className="form-control rounded-lg border border-gray-200 p-4">
                                         <div className="flex items-center justify-between gap-3">
                                             <label htmlFor="isFeatured" className="cursor-pointer font-medium">
@@ -1704,7 +1765,7 @@ export default function EditProductModal({
                                     </div>
                                 )}
 
-                                {isVariantFeatureEnabled && hasVariant && stockTrackingEnabled && (
+                                {effectiveHasVariant && stockTrackingEnabled && (
                                     <div className="space-y-4">
                                         <div className="overflow-x-auto">
                                             <table className="w-full table-auto">
@@ -1806,7 +1867,7 @@ export default function EditProductModal({
                                         </div>
                                     </div>
                                 )}
-                                {isVariantFeatureEnabled && hasVariant && !stockTrackingEnabled && (
+                                {effectiveHasVariant && !stockTrackingEnabled && (
                                     <div className="col-span-2">
                                         <VariantCombinationEditor
                                             variantList={variantList}
@@ -1816,10 +1877,11 @@ export default function EditProductModal({
                                             onChange={setVariantSetup}
                                             disabled={mode}
                                             showPricing={!stockTrackingEnabled}
+                                            showPurchasePrice
                                         />
                                     </div>
                                 )}
-                                {isSegmentationFeatureEnabled && hasSegment && (
+                                {effectiveHasSegment && (
                                     <div className="form-control col-span-2">
                                         <div className="flex justify-end items-center mb-2">
                                             <button
@@ -2093,11 +2155,11 @@ export default function EditProductModal({
                                                 </div>
                                             )}
                                         </div>
-                                        <div className="form-control col-span-1">
-                                            <label className="label">Category *</label>
+                                        {isCategoryFeatureEnabled && <div className="form-control col-span-1">
+                                            <label className="label">Category</label>
                                             <div className="flex gap-2">
                                                 <select
-                                                    {...register("category_id", { required: "Category is required" })}
+                                                    {...register("category_id")}
                                                     className="select select-bordered w-full"
                                                     disabled={mode}
                                                 >
@@ -2120,12 +2182,12 @@ export default function EditProductModal({
                                             {errors.category_id && (
                                                 <span className="text-error text-sm mt-1">{errors.category_id.message}</span>
                                             )}
-                                        </div>
-                                        <div className="form-control">
-                                            <label className="label">Brand *</label>
+                                        </div>}
+                                        {isBrandFeatureEnabled && <div className="form-control">
+                                            <label className="label">Brand</label>
                                             <div className="flex gap-2">
                                                 <select
-                                                    {...register("brand_id", { required: "Brand is required" })}
+                                                    {...register("brand_id")}
                                                     className="select select-bordered w-full"
                                                     disabled={mode}
                                                 >
@@ -2146,12 +2208,12 @@ export default function EditProductModal({
                                                 </button>
                                             </div>
                                             {errors.brand_id && <span className="text-error">{errors.brand_id.message}</span>}
-                                        </div>
+                                        </div>}
                                         {isUnitFeatureEnabled && (
                                             <div className="form-control">
-                                                <label className="label">Unit *</label>
+                                                <label className="label">Unit</label>
                                                 <select
-                                                    {...register("unit_id", { required: "Unit is required" })}
+                                                    {...register("unit_id")}
                                                     className="select select-bordered w-full"
                                                     disabled={mode}
                                                 >
@@ -2196,7 +2258,7 @@ export default function EditProductModal({
                                         {renderGroupPurchaseField()}
 
                                         <div className="col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-                                            <div className="flex items-center gap-4 pb-1">
+                                            {isVariantFeatureEnabled && <div className="flex items-center gap-4 pb-1">
                                                 <input
                                                     type="checkbox"
                                                     className="toggle toggle-primary"
@@ -2208,8 +2270,8 @@ export default function EditProductModal({
                                                 <label htmlFor="hasVariant" className="me-4">
                                                     Add Variant
                                                 </label>
-                                            </div>
-                                            <div className="flex items-center gap-4 pb-1">
+                                            </div>}
+                                            {isSegmentationFeatureEnabled && <div className="flex items-center gap-4 pb-1">
                                                 <input
                                                     type="checkbox"
                                                     className="toggle toggle-primary"
@@ -2221,7 +2283,7 @@ export default function EditProductModal({
                                                 <label htmlFor="hasSegment" className="me-4">
                                                     Add Segmentations
                                                 </label>
-                                            </div>
+                                            </div>}
                                             <div className="form-control rounded-lg border border-gray-200 p-4">
                                                 <div className="flex items-center justify-between gap-3">
                                                     <label htmlFor="isFeaturedStep" className="cursor-pointer font-medium">
@@ -2298,7 +2360,7 @@ export default function EditProductModal({
                                         )}
                                     </div>
                                 )}
-                                {step === 2 && isVariantFeatureEnabled && hasVariant && stockTrackingEnabled && (
+                                {step === 2 && effectiveHasVariant && stockTrackingEnabled && (
                                     <div className="space-y-4">
                                         <p>Product Title: {productTitle}</p>
                                         <div className="overflow-x-auto">
@@ -2401,7 +2463,7 @@ export default function EditProductModal({
                                         </div>
                                     </div>
                                 )}
-                                {step === 2 && isVariantFeatureEnabled && hasVariant && !stockTrackingEnabled && (
+                                {step === 2 && effectiveHasVariant && !stockTrackingEnabled && (
                                     <VariantCombinationEditor
                                         variantList={variantList}
                                         accessToken={accessToken}
@@ -2410,9 +2472,10 @@ export default function EditProductModal({
                                         onChange={setVariantSetup}
                                         disabled={mode}
                                         showPricing={!stockTrackingEnabled}
+                                        showPurchasePrice
                                     />
                                 )}
-                                {step === 3 && isSegmentationFeatureEnabled && hasSegment && (
+                                {step === 3 && effectiveHasSegment && (
                                     <div className="space-y-4">
                                         <p>Product Title: {productTitle}</p>
                                         <div className="overflow-x-auto">
@@ -2496,7 +2559,7 @@ export default function EditProductModal({
                                 {step === 4 && (
                                     <div>
                                         <p>Product Title: {productTitle}</p>
-                                        {!hasVariant && renderInitialInventoryFields()}
+                                        {!effectiveHasVariant && renderInitialInventoryFields()}
                                         <div className="form-control">
                                         {!isAiFeatureEnabled && (
                                             <p className="mt-2 text-sm text-amber-600">

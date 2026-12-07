@@ -180,7 +180,7 @@ export function PersonalInfo() {
 							value={formData.firstName}
 							onChange={handleInputChange}
 							disabled={!isEditing}
-							className="w-full rounded-lg border border-secondary-stroke bg-zinc-100 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
+							className="w-full rounded-lg border border-secondary-stroke bg-white px-4 py-3 transition-colors focus:border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
 						/>
 					</div>
 					<div>
@@ -191,7 +191,7 @@ export function PersonalInfo() {
 							value={formData.lastName}
 							onChange={handleInputChange}
 							disabled={!isEditing}
-							className="w-full rounded-lg border border-secondary-stroke bg-zinc-100 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
+							className="w-full rounded-lg border border-secondary-stroke bg-white px-4 py-3 transition-colors focus:border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
 						/>
 					</div>
 				</div>
@@ -209,7 +209,7 @@ export function PersonalInfo() {
 								value={formData.email}
 								onChange={handleInputChange}
 								disabled={!isEditing}
-								className="w-full rounded-lg border border-secondary-stroke bg-zinc-100 py-3 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
+								className="w-full rounded-lg border border-secondary-stroke bg-white py-3 pl-10 pr-4 transition-colors focus:border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
 							/>
 						</div>
 					</div>
@@ -225,7 +225,7 @@ export function PersonalInfo() {
 								value={formData.phone}
 								onChange={handleInputChange}
 								disabled={!isEditing}
-								className="w-full rounded-lg border border-secondary-stroke bg-zinc-100 py-3 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
+								className="w-full rounded-lg border border-secondary-stroke bg-white py-3 pl-10 pr-4 transition-colors focus:border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-600 disabled:cursor-not-allowed disabled:bg-gray-100"
 							/>
 						</div>
 					</div>

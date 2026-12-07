@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import ReactQuill from "react-quill";
+import "react-quill/dist/quill.snow.css";
 
 const TOOLBAR_BUTTON_CLASS =
   "inline-flex h-8 items-center rounded-md border border-violet-200 bg-white px-3 text-sm font-semibold text-violet-700 transition hover:border-violet-300 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-60";
@@ -58,7 +59,7 @@ export default function AiDescriptionEditor({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="ai-description-editor space-y-3">
       <div className="flex items-center justify-between gap-3">
         <label className="label p-0">
           <span className="label-text font-medium">{labelText}</span>
@@ -74,33 +75,35 @@ export default function AiDescriptionEditor({
           </button>
         )}
       </div>
-      <div
-        id={toolbarId}
-        className="ql-toolbar ql-snow rounded-t-2xl border-slate-200 bg-white px-3 py-2"
-      >
-        <span className="ql-formats">
-          <select className="ql-header" defaultValue="">
-            <option value="1">Heading 1</option>
-            <option value="2">Heading 2</option>
-            <option value="">Normal</option>
-          </select>
-          <button type="button" className="ql-bold" />
-          <button type="button" className="ql-italic" />
-          <button type="button" className="ql-underline" />
-          <button type="button" className="ql-link" />
-          <button type="button" className="ql-list" value="ordered" />
-          <button type="button" className="ql-list" value="bullet" />
-          <button type="button" className="ql-clean" />
-        </span>
-      </div>
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div
+          id={toolbarId}
+          className="ql-toolbar ql-snow border-0 border-b border-slate-200 bg-slate-50 px-3 py-2"
+        >
+          <span className="ql-formats">
+            <select className="ql-header" defaultValue="">
+              <option value="1">Heading 1</option>
+              <option value="2">Heading 2</option>
+              <option value="">Normal</option>
+            </select>
+            <button type="button" className="ql-bold" />
+            <button type="button" className="ql-italic" />
+            <button type="button" className="ql-underline" />
+            <button type="button" className="ql-link" />
+            <button type="button" className="ql-list" value="ordered" />
+            <button type="button" className="ql-list" value="bullet" />
+            <button type="button" className="ql-clean" />
+          </span>
+        </div>
 
-      <ReactQuill
-        {...field}
-        theme="snow"
-        modules={modules}
-        readOnly={readOnly}
-        className={`bg-white rounded-b-2xl ${readOnly ? "opacity-80" : ""}`}
-      />
+        <ReactQuill
+          {...field}
+          theme="snow"
+          modules={modules}
+          readOnly={readOnly}
+          className={`bg-white ${readOnly ? "opacity-80" : ""}`}
+        />
+      </div>
 
       {showPromptModal && !readOnly && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 px-4 py-6">

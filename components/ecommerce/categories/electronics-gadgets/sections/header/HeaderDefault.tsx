@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
 import { socialLinks as defaultSocialLinks, headerActions } from "@/data/header-data";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { usePreviewNavigation } from "@/components/ecommerce/PreviewNavigationGuard";
 import { AllCategoriesMegaMenu, prefetchMegaMenuCategories } from "@/components/common/AllCategoriesMegaMenu";
 import { apiFetch } from "@/lib/api-client";
 import { useAmount } from "@/lib/amount";
-import { useCurrency } from "@/components/providers/CurrencyProvider";
 import { useCart } from "@/lib/cart";
 import { useWishlist } from "@/components/providers/WishlistProvider";
 import { icons as lucideIcons } from "lucide-react";
@@ -196,7 +196,7 @@ function CountBadge({ count }: { count: number }) {
 	}
 
 	return (
-		<span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-green px-1 text-[11px] font-bold leading-none text-white">
+		<span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#FF0000] px-1 text-[11px] font-bold leading-none text-white">
 			{count > 99 ? "99+" : count}
 		</span>
 	);
@@ -214,7 +214,7 @@ function resolveNavigation(section?: StorefrontChromeSection, initialData?: Head
 }
 
 function SearchAutocomplete({ mobile = false, placeholder = "Search any product...", host, demoOnly = false }: { mobile?: boolean; placeholder?: string; host?: string | null; demoOnly?: boolean }) {
-	const router = useRouter();
+	const { push: navigate } = usePreviewNavigation();
 	const pathname = usePathname();
 	const { formatAmount } = useAmount();
 	const wrapperRef = useRef<HTMLFormElement>(null);
@@ -290,7 +290,7 @@ function SearchAutocomplete({ mobile = false, placeholder = "Search any product.
 	const goToSuggestion = (suggestion: SearchSuggestion) => {
 		setOpen(false);
 		setQuery(suggestion.name);
-		router.push(suggestion.url);
+		navigate(suggestion.url);
 	};
 
 	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -406,10 +406,8 @@ function SearchAutocomplete({ mobile = false, placeholder = "Search any product.
 
 // ─── Top Bar (White Section) ────────────────────────────────────────────────
 function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false }: { brand: BrandState; socialLinks: SocialLinkState[]; searchPlaceholder: string; host?: string | null; demoOnly?: boolean }) {
-	const { currencies, selectedCurrency, setSelectedCurrency } = useCurrency();
 	const [languages, setLanguages] = useState<LanguageOption[]>(DEFAULT_LANGUAGE_OPTIONS);
 	const [selectedLanguage, setSelectedLanguage] = useState<LanguageOption>(DEFAULT_LANGUAGE_OPTIONS[0]);
-	const [currencyOpen, setCurrencyOpen] = useState(false);
 	const [languageOpen, setLanguageOpen] = useState(false);
 	const selectorsRef = useRef<HTMLDivElement>(null);
 
@@ -417,14 +415,12 @@ function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false 
 		const closeSelectorsOnOutsideClick = (event: PointerEvent) => {
 			if (selectorsRef.current?.contains(event.target as Node)) return;
 
-			setCurrencyOpen(false);
 			setLanguageOpen(false);
 		};
 
 		const closeSelectorsOnEscape = (event: globalThis.KeyboardEvent) => {
 			if (event.key !== "Escape") return;
 
-			setCurrencyOpen(false);
 			setLanguageOpen(false);
 		};
 
@@ -504,49 +500,8 @@ function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false 
 					</div>
 				</div>
 
-				{/* Right Section: Currency, Language, Social */}
+				{/* Right Section: Language, Social */}
 				<div ref={selectorsRef} className="ml-auto flex shrink-0 items-center gap-3">
-					{/* Currency Selector */}
-					<div className="relative hidden lg:block">
-						<button
-							type="button"
-							aria-expanded={currencyOpen}
-							onClick={() => {
-								setCurrencyOpen(!currencyOpen);
-								setLanguageOpen(false);
-							}}
-							className="flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
-						>
-							{selectedCurrency.label}
-							<Image
-								src="/images/header/chevron-down.svg"
-								alt=""
-								width={16}
-								height={16}
-								className={`transition-transform ${currencyOpen ? "rotate-180" : ""}`}
-							/>
-						</button>
-						{currencyOpen && (
-							<div className="absolute top-full right-0 z-50 mt-1 min-w-30 rounded-md border border-border bg-background py-1 shadow-lg">
-								{currencies.map((currency) => (
-									<button
-										key={currency.value}
-										type="button"
-										onClick={() => {
-											setSelectedCurrency(currency);
-											setCurrencyOpen(false);
-										}}
-										className={`flex w-full px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent ${
-											selectedCurrency.value === currency.value ? "font-medium text-foreground" : "text-muted-foreground"
-										}`}
-									>
-										{currency.label}
-									</button>
-								))}
-							</div>
-						)}
-					</div>
-
 					{/* Language Selector */}
 					<div className="relative hidden lg:block">
 						<button
@@ -554,7 +509,6 @@ function TopBar({ brand, socialLinks, searchPlaceholder, host, demoOnly = false 
 							aria-expanded={languageOpen}
 							onClick={() => {
 								setLanguageOpen(!languageOpen);
-								setCurrencyOpen(false);
 							}}
 							className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
 						>

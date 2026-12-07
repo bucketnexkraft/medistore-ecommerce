@@ -117,3 +117,33 @@ export const updateETemplateBuilder = async (accessToken, id, builder) => {
   const response = await api.put(`/backoffice/e-templates/${id}/builder`, { builder });
   return response.data;
 };
+
+export const getETemplateCatalog = async (accessToken, categoryId) => {
+  const api = axiosInstance(accessToken);
+  const response = await api.get(`/backoffice/e-categories/${categoryId}/catalog`);
+  return response.data;
+};
+
+export const createETemplateCatalogItem = async (accessToken, categoryId, resource, payload) => {
+  const api = axiosInstance(accessToken);
+  const response = await api.post(`/backoffice/e-categories/${categoryId}/catalog/${resource}`, payload);
+  return response.data;
+};
+
+export const updateETemplateCatalogItem = async (accessToken, categoryId, resource, id, payload) => {
+  const api = axiosInstance(accessToken);
+  const endpoint = `/backoffice/e-categories/${categoryId}/catalog/${resource}/${id}`;
+  const response = payload instanceof FormData
+    ? await api.post(endpoint, (() => { payload.append("_method", "PUT"); return payload; })())
+    : await api.put(endpoint, payload);
+  return response.data;
+};
+
+export const deleteETemplateCatalogItem = async (accessToken, categoryId, resource, id) => {
+  const api = axiosInstance(accessToken);
+  const response = await api.delete(`/backoffice/e-categories/${categoryId}/catalog/${resource}/${id}`);
+  return response.data;
+};
+
+
+

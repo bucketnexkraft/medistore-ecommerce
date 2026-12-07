@@ -57,11 +57,12 @@ interface CategoryDetailsPageProps {
 	params: Promise<{
 		slug: string;
 	}>;
+	searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function CategoryDetailsPage({ params }: CategoryDetailsPageProps) {
+export default async function CategoryDetailsPage({ params, searchParams }: CategoryDetailsPageProps) {
 	const { slug } = await params;
-	const data = await getCategoryDetails(slug);
+	const data = await getCategoryDetails(slug, (await searchParams) || {});
 
 	if (!data) {
 		notFound();
@@ -107,11 +108,15 @@ export default async function CategoryDetailsPage({ params }: CategoryDetailsPag
 	);
 }
 
-async function getCategoryDetails(slug: string): Promise<CategoryDetailsResponse | null> {
+async function getCategoryDetails(slug: string, searchParams: Record<string, string | string[] | undefined> = {}): Promise<CategoryDetailsResponse | null> {
 	try {
+		const query = new URLSearchParams();
+		for (const [key, value] of Object.entries(searchParams)) {
+			if (typeof value === "string" && value.trim() !== "") query.set(key, value);
+		}
 		const headerStore = await headers();
 		const host = headerStore.get("host");
-		const response = await serverApiFetch(`/landing/categories/${encodeURIComponent(slug)}`, host, {
+		const response = await serverApiFetch(`/landing/categories/${encodeURIComponent(slug)}${query.toString() ? `?${query.toString()}` : ""}`, host, {
 			next: { revalidate: 60 },
 		});
 

@@ -29,6 +29,9 @@ class StockService
         $endDate = $request->input('endDate', '');
 
         $query = InvoiceItem::query();
+        if (in_array($request->input('source'), ['pos', 'ecommerce'], true)) {
+            $query->whereHas('invoice', fn ($invoice) => $invoice->where('source', $request->input('source')));
+        }
 
         if (!empty($filterCategory)) {
             $categoryIds = [$filterCategory];
@@ -86,6 +89,7 @@ class StockService
         $query->where('type', 'sale');
 
         if ($returnableOnly) {
+            $query->whereHas('invoice', fn ($invoice) => $invoice->where('source', 'pos'));
             $query->whereNotIn('invoice_id', Invoice::query()
                 ->where('type', 'return')
                 ->whereNotNull('original_invoice_id')
@@ -119,6 +123,8 @@ class StockService
             return [
                 'id' => $sale->id,
                 'invoice_id' => $sale->invoice_id,
+                'source' => $sale->invoice?->source ?? 'pos',
+                'order_status' => $sale->invoice?->order_status,
                 'product_id' => $sale->product_id,
                 'inventory_id' => $sale->inventory_id,
                 'lot_number' => $sale->lot_number,

@@ -41,8 +41,6 @@ return [
             'header' => [
                 'header-default' => 'Header Default',
                 'header-overlay' => 'Header Overlay',
-                'header-minimal' => 'Header Minimal',
-                'header-classic' => 'Header Classic',
                 'header-compact' => 'Header Compact',
                 'header-nex-medicine' => 'Header Nex Medical',
             ],
@@ -56,7 +54,6 @@ return [
             ],
             'hot_category' => [
                 'category-grid' => 'Hot Category Grid',
-                'category-stacked' => 'Hot Category Stacked',
                 'category-grid-classic' => 'Category Grid Classic',
                 'category-grid-cards' => 'Category Grid Cards',
             ],
@@ -67,7 +64,7 @@ return [
             ],
             'products' => [
                 'products-default' => 'Products Default',
-                'products-grid' => 'Products Grid',
+                'products-one' => 'Product One',
             ],
             'brand_strip' => [
                 'brand-strip-default' => 'Brand Strip Default',
@@ -88,7 +85,6 @@ return [
             ],
             'product_filter' => [
                 'product-filter-default' => 'Product Filter Default',
-                'product-filter-highlight' => 'Product Filter Highlight',
             ],
             'group_purchase' => [
                 'group-purchase-default' => 'Group Purchase Default',
@@ -136,7 +132,6 @@ return [
             ],
             'product_filter' => [
                 'product-filter-default' => 'Product Filter Default',
-                'product-filter-highlight' => 'Product Filter Highlight',
             ],
             'group_purchase' => [
                 'group-purchase-default' => 'Group Purchase Default',
@@ -180,7 +175,6 @@ return [
             ],
             'product_filter' => [
                 'product-filter-default' => 'Product Filter Default',
-                'product-filter-highlight' => 'Product Filter Highlight',
             ],
             'group_purchase' => [
                 'group-purchase-default' => 'Group Purchase Default',

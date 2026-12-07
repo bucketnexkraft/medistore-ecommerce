@@ -46,6 +46,11 @@ export default function ProductCreate() {
   const [selectedVariants, setSelectedVariants] = useState([]);
   const [variantAttributesMap, setVariantAttributesMap] = useState({});
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false);
+  const isFeatureEnabled = (value) => value === 1 || value === true || value === "1" || value === "true";
+  const isCategoryFeatureEnabled = isFeatureEnabled(productSettings.has_category);
+  const isBrandFeatureEnabled = isFeatureEnabled(productSettings.has_brand);
+  const isVariantFeatureEnabled = isFeatureEnabled(productSettings.has_variant);
+  const isSegmentationFeatureEnabled = isFeatureEnabled(productSettings.has_segmentation);
 
   const handleVariantsChange = async (selectedOptions) => {
     setSelectedVariants(selectedOptions);
@@ -200,18 +205,16 @@ export default function ProductCreate() {
               )}
             </div>
 
-            <div className="form-control">
+            {isCategoryFeatureEnabled && <div className="form-control">
               <label className="label">
                 <span className="label-text font-medium">
-                  Product Category *
+                  Product Category
                 </span>
               </label>
 
               <div className="flex gap-2">
                 <select
-                  {...register("category_id", {
-                    required: "Category is required",
-                  })}
+                  {...register("category_id")}
                   className="select select-bordered w-full"
                 >
                   <option value="">Select a category</option>
@@ -227,18 +230,16 @@ export default function ProductCreate() {
                   </span>
                 )}
               </div>
-            </div>
+            </div>}
 
-            <div className="form-control">
+            {isBrandFeatureEnabled && <div className="form-control">
               <label className="label">
-                <span className="label-text font-medium">Product Brand *</span>
+                <span className="label-text font-medium">Product Brand</span>
               </label>
 
               <div className="flex gap-2">
                 <select
-                  {...register("brand_id", {
-                    required: "Brand is required",
-                  })}
+                  {...register("brand_id")}
                   className="select select-bordered w-full"
                 >
                   <option value="">Select a Brand</option>
@@ -254,7 +255,7 @@ export default function ProductCreate() {
                   </span>
                 )}
               </div>
-            </div>
+            </div>}
 
             {/* {productSettings.has_variant === 1 && (
               <div className="form-control">
@@ -275,7 +276,7 @@ export default function ProductCreate() {
               </div>
             )} */}
 
-            {productSettings.has_variant === 1 && (
+            {isVariantFeatureEnabled && (
               <div className="form-control">
                 <label className="label">
                   <span className="label-text font-medium">Variant</span>
@@ -407,7 +408,7 @@ export default function ProductCreate() {
             />
           </div>
 
-          {productSettings.has_segmentation === 1 && (
+          {isSegmentationFeatureEnabled && (
             <div className="form-control col-span-2 mt-6">
               <div className="flex items-center justify-between mb-2">
                 <label className="label">

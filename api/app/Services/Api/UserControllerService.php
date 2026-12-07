@@ -283,6 +283,8 @@ class UserControllerService
                 $company->country = $request->country;
                 $company->website_url = $request->website_url;
                 $company->status = $request->status;
+                $company->allow_guest_checkout = true;
+                $company->stock_tracking_enabled = false;
                 $company->save();
 
                 $user->company_id = $company->company_id;

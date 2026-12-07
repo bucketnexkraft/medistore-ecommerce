@@ -916,6 +916,9 @@ const Dashboard = () => {
   const currentPlan = planPayment?.current_plan || null;
   const ecommerceAnalytics = dashboardData?.ecommerceAnalytics || {};
   const analyticsSummary = ecommerceAnalytics.summary || {};
+  const salesCount = Number(dashboardData.summary?.todayOrders) || 0;
+  const salesRevenue = Number(dashboardData.summary?.todayRevenue) || 0;
+  const averageOrderValue = salesCount > 0 ? salesRevenue / salesCount : 0;
   const analyticsTrend = ecommerceAnalytics.trend || [];
   const analyticsFunnel = ecommerceAnalytics.funnel || [];
   const analyticsSources = ecommerceAnalytics.sources || [];
@@ -1002,19 +1005,49 @@ const Dashboard = () => {
         </div>
       </div>
 
+      <section aria-label={t("Store performance")} aria-busy={loading} className="mb-5 md:mb-6">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="text-lg font-bold text-slate-950">{t("Store performance")}</h3>
+          <span className="text-xs text-slate-500">{loading ? t("Updating...") : selectedPeriodLabel}</span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { title: "Sales", value: salesCount.toLocaleString(), detail: t("Sales orders in the selected period"), icon: FaShoppingCart, tone: "bg-blue-50 text-blue-700", change: dashboardData.summary.todayOrdersChange, type: "todayOrders" },
+            { title: "Revenue", value: formatPrice(salesRevenue), detail: t("Total sales invoice value"), icon: FaDollarSign, tone: "bg-emerald-50 text-emerald-700", change: dashboardData.summary.todayRevenueChange, type: "todayRevenue" },
+            { title: "Average order value", value: formatPrice(averageOrderValue), detail: t("Revenue divided by sales orders"), icon: FaChartLine, tone: "bg-violet-50 text-violet-700", type: "todayRevenue" },
+            { title: "Conversion rate", value: (analyticsSummary.conversion_rate || 0) + "%", detail: (analyticsSummary.visitors || 0) + " " + t("visitors") + " · " + (analyticsSummary.purchases || 0) + " " + t("tracked purchases"), icon: FaPercentage, tone: "bg-amber-50 text-amber-700", href: "#storefront-analytics" },
+          ].map((metric) => {
+            const change = parseFloat(metric.change);
+            const content = (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={"grid h-11 w-11 shrink-0 place-items-center rounded-lg " + metric.tone}><metric.icon className="text-lg" aria-hidden="true" /></span>
+                  {Number.isFinite(change) && (
+                    <span className={"rounded-lg px-2 py-1 text-xs font-semibold " + (change > 0 ? "bg-green-100 text-green-700" : change < 0 ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-600")}>
+                      {change > 0 ? "+" : ""}{metric.change}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-4 text-xs font-semibold uppercase text-slate-500">{t(metric.title)}</p>
+                <p className="mt-1 break-words text-2xl font-bold text-slate-950">{metric.value}</p>
+                <p className="mt-2 text-xs text-slate-500">{metric.detail}</p>
+                <p className="mt-3 text-xs font-semibold text-teal-700">{metric.href ? t("View analytics") : t("View sales details")} →</p>
+              </>
+            );
+            const className = "dashboard-card block w-full text-left transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600";
+            return metric.href ? (
+              <a key={metric.title} href={metric.href} className={className}>{content}</a>
+            ) : (
+              <button key={metric.title} type="button" onClick={() => openDrawer(metric.type)} className={className}>{content}</button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{t("Sales and revenue use invoices. Conversion uses storefront tracking. Percentage changes compare with the previous period.")}</p>
+      </section>
+
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 md:mb-6">
         {[
-          {
-            type: "todayOrders",
-            url: "/stock/out",
-            icon: FaShoppingCart,
-            title: "Orders",
-            value: dashboardData.summary.todayOrders,
-            change: dashboardData.summary.todayOrdersChange,
-            bg: "bg-emerald-50",
-            text: "text-emerald-900",
-            fixed_title: false,
-          },
+
           {
             type: "todayPurchases",
             url: "/stock/in", // change to your actual purchase list route
@@ -1026,17 +1059,7 @@ const Dashboard = () => {
             text: "text-orange-900",
             fixed_title: false,
           },
-          {
-            type: "todayRevenue",
-            url: "/stock/out",
-            icon: FaDollarSign,
-            title: "Sale",
-            value: `${formatPrice(dashboardData.summary.todayRevenue)}`,
-            change: dashboardData.summary.todayRevenueChange,
-            bg: "bg-purple-50",
-            text: "text-purple-900",
-            fixed_title: false,
-          },
+
           {
             type: "totalStock",
             url: "/stock/overview",
@@ -1163,7 +1186,7 @@ const Dashboard = () => {
         ))}
       </div>
 
-      <section className="mb-5 space-y-4 md:mb-6">
+      <section id="storefront-analytics" className="mb-5 scroll-mt-6 space-y-4 md:mb-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-teal-700">{t("Ecommerce intelligence")}</p>

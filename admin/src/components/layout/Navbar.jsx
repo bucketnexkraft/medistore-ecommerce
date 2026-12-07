@@ -3,7 +3,7 @@ import { RiMenu3Fill } from "react-icons/ri";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import companyLogo from "../../../public/logo/default-logo.png";
-import { PiBell, PiLightbulb, PiStackPlus, PiUserSwitch, PiUser, PiLockKey, PiSignOut, PiX, PiClockCountdown } from "react-icons/pi";
+import { PiBell, PiLightbulb, PiStackPlus, PiUserSwitch, PiUser, PiLockKey, PiSignOut, PiX, PiClockCountdown, PiGlobeHemisphereWest } from "react-icons/pi";
 import { MdOutlinePointOfSale, MdOutlineFilePresent } from "react-icons/md";
 import { BsCashStack } from "react-icons/bs";
 import LanguageSwitcher from "../common/LanguageSwitcher";
@@ -16,6 +16,7 @@ import { getproductSettings } from "../../api/productSettings";
 import { fetchInventoryCopilotInsights } from "../../api/inventoryCopilot";
 import axiosInstance from "../../config/axiosInstance";
 import { API_URL } from "../../config/constants";
+import { getCompany } from "../../api/backoffice/company";
 
 const buildSettingsAssetUrl = (value) => {
   const fileName = String(value || "").trim();
@@ -24,6 +25,19 @@ const buildSettingsAssetUrl = (value) => {
 
   const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || API_URL.replace(/\/api\/v\d+\/?$/, "")).replace(/\/+$/, "");
   return `${apiBaseUrl}/uploads/settings/${fileName.replace(/^\/+/, "")}`;
+};
+
+const buildStorefrontUrl = (domain) => {
+  const normalizedDomain = String(domain || "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "")
+    .replace(/\/+$/, "");
+
+  if (!normalizedDomain) return "";
+
+  const protocol = typeof window !== "undefined" && window.location.protocol === "http:" ? "http:" : "https:";
+  return `${protocol}//${normalizedDomain}`;
 };
 
 export default function Navbar({ toggleSidebar, isSidebarOpen }) {
@@ -155,6 +169,9 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
   const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
   const [isShiftFeatureEnabled, setIsShiftFeatureEnabled] = useState(false);
   const [isWaitlistFeatureEnabled, setIsWaitlistFeatureEnabled] = useState(false);
+  const [isStockInFeatureEnabled, setIsStockInFeatureEnabled] = useState(false);
+  const [isStockOutFeatureEnabled, setIsStockOutFeatureEnabled] = useState(false);
+  const [storeUrl, setStoreUrl] = useState("");
   const globalBrandLogo =
     buildSettingsAssetUrl(data?.basic?.dark_logo) ||
     buildSettingsAssetUrl(data?.basic?.white_logo) ||
@@ -172,21 +189,35 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
       ? data?.basic?.sitename || data?.sitename || data?.application_name || "stoqio"
       : data?.application_name || data?.basic?.sitename || data?.sitename || "stoqio";
 
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async (signal) => {
     if (!user?.accessToken) return;
     setIsLoadingNotifications(true);
     try {
       const api = axiosInstance(user.accessToken);
-      const response = await api.get("/notifications", { params: { limit: 8 } });
+      const response = await api.get("/notifications", { params: { limit: 20 }, signal });
       const result = response?.data || {};
-      if (result.status) {
+      if (result.status && !signal?.aborted) {
         setNotifications(Array.isArray(result.data) ? result.data : []);
         setUnreadCount(Number(result.unread_count || 0));
       }
     } catch (error) {
       // Silent fail for header utility
     } finally {
-      setIsLoadingNotifications(false);
+      if (!signal?.aborted) setIsLoadingNotifications(false);
+    }
+  }, [user?.accessToken]);
+
+  const markNotificationRead = async (item) => {
+    if (!user?.accessToken || item.read_at) return;
+    try {
+      const api = axiosInstance(user.accessToken);
+      await api.post(`/notifications/${encodeURIComponent(item.id)}/read`);
+      setUnreadCount((count) => Math.max(0, count - 1));
+      setNotifications((previous) => previous.map((entry) =>
+        entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry
+      ));
+    } catch {
+      // Keep the notification unread if the request fails.
     }
   };
 
@@ -208,10 +239,41 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
   };
 
   useEffect(() => {
-    loadNotifications();
-    const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
-  }, [user?.accessToken]);
+    const controller = new AbortController();
+    setNotifications([]);
+    setUnreadCount(0);
+    void loadNotifications(controller.signal);
+    const interval = setInterval(() => void loadNotifications(controller.signal), 30000);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!user?.accessToken || !user?.company_id || isSuperAdmin) {
+      setStoreUrl("");
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    getCompany(user.accessToken, user.company_id)
+      .then((response) => {
+        if (!isMounted) return;
+        const company = response?.data || {};
+        setStoreUrl(buildStorefrontUrl(company.custom_domain || company.domain));
+      })
+      .catch(() => {
+        if (isMounted) setStoreUrl("");
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isSuperAdmin, user?.accessToken, user?.company_id]);
 
   useEffect(() => {
     let isMounted = true;
@@ -221,6 +283,8 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
         if (isMounted) {
           setIsShiftFeatureEnabled(false);
           setIsWaitlistFeatureEnabled(false);
+          setIsStockInFeatureEnabled(false);
+          setIsStockOutFeatureEnabled(false);
         }
         return;
       }
@@ -234,14 +298,24 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
         const waitlistPreference = assignedPreferences.find(
           (preference) => preference.code === "ftr_customer_waitlist"
         );
+        const stockInPreference = assignedPreferences.find(
+          (preference) => preference.code === "ftr_stock_in"
+        );
+        const stockOutPreference = assignedPreferences.find(
+          (preference) => preference.code === "ftr_stock_out"
+        );
         if (isMounted) {
           setIsShiftFeatureEnabled(!!shiftPreference?.is_active);
           setIsWaitlistFeatureEnabled(!!waitlistPreference?.is_active);
+          setIsStockInFeatureEnabled(!!stockInPreference?.is_active);
+          setIsStockOutFeatureEnabled(!!stockOutPreference?.is_active);
         }
       } catch (error) {
         if (isMounted) {
           setIsShiftFeatureEnabled(false);
           setIsWaitlistFeatureEnabled(false);
+          setIsStockInFeatureEnabled(false);
+          setIsStockOutFeatureEnabled(false);
         }
       }
     };
@@ -261,6 +335,12 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
       }
       if (code === "ftr_customer_waitlist") {
         setIsWaitlistFeatureEnabled(!!is_active);
+      }
+      if (code === "ftr_stock_in") {
+        setIsStockInFeatureEnabled(!!is_active);
+      }
+      if (code === "ftr_stock_out") {
+        setIsStockOutFeatureEnabled(!!is_active);
       }
     };
 
@@ -334,6 +414,18 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
       {/* User Profile and Notifications */}
       <div className="flex-none flex items-center gap-2">
         <LanguageSwitcher />
+        {!needsPlanSelection && !isSuperAdmin && storeUrl && (
+          <a
+            href={storeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-outline btn-primary h-10 min-h-10 rounded-lg px-3"
+            title="Visit Store"
+          >
+            <PiGlobeHemisphereWest className="size-[1.15em]" />
+            <span className="hidden sm:inline">Visit Store</span>
+          </a>
+        )}
         {isImpersonating && !needsPlanSelection && (
           <button type="button" className="btn btn-warning btn-sm h-10 min-h-10 rounded-lg" onClick={handleBackToAdmin}>
             Back to Backoffice
@@ -379,7 +471,7 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
               </button>
             </>
           )}
-          {!needsPlanSelection && stockTrackingEnabled && !isBackofficeShell && !isSuperAdmin  && hasPermission("stock-in.create") && (
+          {!needsPlanSelection && isStockInFeatureEnabled && stockTrackingEnabled && !isBackofficeShell && !isSuperAdmin  && hasPermission("stock-in.create") && (
             <Link
               className="btn btn-square btn-outline btn-primary h-10 min-h-10 rounded-lg"
               title="Stock In"
@@ -388,7 +480,7 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
               <PiStackPlus className="flex-shrink-0 size-[1.2em]" />
             </Link>
           )}
-          {!needsPlanSelection && !isBackofficeShell && !isSuperAdmin && hasPermission("stock-out.create") && (
+          {!needsPlanSelection && isStockOutFeatureEnabled && !isBackofficeShell && !isSuperAdmin && hasPermission("stock-out.create") && (
             <Link
               className="btn btn-square btn-outline btn-primary h-10 min-h-10 rounded-lg"
               title="Stock Out"
@@ -426,11 +518,12 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
             tabIndex={0}
             role="button"
             className="btn btn-square btn-outline h-10 min-h-10 rounded-lg border-slate-300 hover:border-primary hover:bg-primary/5"
-            onClick={loadNotifications}
+            aria-label={`Notifications, ${unreadCount} unread`}
+            onClick={() => void loadNotifications()}
           >
             <div className="indicator">
               <PiBell className="flex-shrink-0 size-[1.2em] h-5 w-5" />
-              {unreadCount > 0 && <span className="badge badge-xs badge-primary indicator-item"></span>}
+              {unreadCount > 0 && <span className="badge badge-xs badge-primary indicator-item">{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </div>
           </button>
           <div
@@ -459,13 +552,21 @@ export default function Navbar({ toggleSidebar, isSidebarOpen }) {
             ) : (
               <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                 {notifications.map((item) => (
-                  <div key={item.id} className="py-2.5">
+                  <div key={item.id} className={`rounded-lg p-2.5 ${item.read_at ? "" : "bg-primary/5"}`}>
+                    <Link
+                      to={typeof item?.data?.url === "string" && item.data.url.startsWith("/") && !item.data.url.startsWith("//") ? item.data.url : "#"}
+                      onClick={() => void markNotificationRead(item)}
+                      className="block"
+                    >
                     <p className="text-sm font-medium text-slate-800">
                       {item?.data?.title || "Notification"}
                     </p>
                     <p className="text-xs text-slate-600 mt-0.5">
                       {item?.data?.message || "You have a new update."}
                     </p>
+                    {item.created_at && <p className="mt-1 text-[11px] text-slate-400">{new Date(item.created_at).toLocaleString()}</p>}
+                    </Link>
+                    {!item.read_at && <button type="button" onClick={() => void markNotificationRead(item)} className="mt-1 text-xs text-primary hover:underline">Mark read</button>}
                   </div>
                 ))}
               </div>

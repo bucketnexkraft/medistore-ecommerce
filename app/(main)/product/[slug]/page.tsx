@@ -13,6 +13,7 @@ interface ProductPageProps {
 	params: Promise<{
 		slug: string;
 	}>;
+	searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
 type ProductCombinationItem = {
@@ -22,9 +23,9 @@ type ProductCombinationItem = {
 	price?: number | null;
 };
 
-export default async function ProductPage({ params }: ProductPageProps) {
+export default async function ProductPage({ params, searchParams }: ProductPageProps) {
 	const { slug } = await params;
-	const product = await getProductBySlug(slug);
+	const product = await getProductBySlug(slug, (await searchParams) || {});
 	const initialCombinations = product?.combinations ?? [];
 
 	if (!product) {
@@ -112,11 +113,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
 	);
 }
 
-async function getProductBySlug(slug: string): Promise<ProductDetailsData | null> {
+async function getProductBySlug(slug: string, searchParams: Record<string, string | string[] | undefined> = {}): Promise<ProductDetailsData | null> {
 	try {
+		const query = new URLSearchParams();
+		for (const [key, value] of Object.entries(searchParams)) {
+			if (typeof value === "string" && value.trim() !== "") query.set(key, value);
+		}
 		const headerStore = await headers();
 		const host = headerStore.get("host");
-		const response = await serverApiFetch(`/landing/products/${encodeURIComponent(slug)}`, host, {
+		const response = await serverApiFetch(`/landing/products/${encodeURIComponent(slug)}${query.toString() ? `?${query.toString()}` : ""}`, host, {
 			cache: "no-store",
 		});
 

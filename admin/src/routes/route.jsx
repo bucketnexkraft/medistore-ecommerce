@@ -112,6 +112,7 @@ const BackofficeDashboard = lazy(() => import("../pages/backoffice/dashboard/Bac
 const ECategories = lazy(() => import("../pages/backoffice/ecommerce/ECategories"));
 const ETemplates = lazy(() => import("../pages/backoffice/ecommerce/ETemplates"));
 const ETemplateBuilder = lazy(() => import("../pages/backoffice/ecommerce/ETemplateBuilder"));
+const ETemplateCatalog = lazy(() => import("../pages/backoffice/ecommerce/ETemplateCatalog"));
 const SaasPlans = lazy(() => import("../pages/saas-plans/SaasPlans"));
 const PlanCheckout = lazy(() => import("../pages/saas-plans/PlanCheckout"));
 const PlanPaymentCheckout = lazy(() => import("../pages/saas-plans/PlanPaymentCheckout"));
@@ -128,6 +129,7 @@ const Layout = lazy(() => import("../layout/Layout"));
 const FlowLayout = lazy(() => import("../components/layout/FlowLayout"));
 const PublicPage = lazy(() => import("../pages/PublicPage"));
 const TemplateLandingPreview = lazy(() => import("../pages/TemplateLandingPreview"));
+const TemplatePreviewRedirect = lazy(() => import("../pages/TemplatePreviewRedirect"));
 const BlogDetails = lazy(() => import("../pages/BlogDetails"));
 const BlogCategory = lazy(() => import("../pages/BlogCategory"));
 const UnAuthorized = lazy(() => import("../components/common/UnAuthorized"));
@@ -178,6 +180,10 @@ const router = createBrowserRouter([
   {
     path: "/store-setup/preview/:templateId",
     element: <TemplateLandingPreview />,
+  },
+  {
+    path: "/template-preview",
+    element: <TemplatePreviewRedirect />,
   },
   {
     path: "/order-payment-success/:trx",
@@ -264,7 +270,7 @@ const router = createBrowserRouter([
       {
         path: "purchases/create",
         element: (
-          <RouteCheck requiredRight="stock-in.create" requiredCompanySetting="stock_tracking_enabled">
+          <RouteCheck requiredRight="stock-in.create" requiredCompanySetting="stock_tracking_enabled" requiredModuleFeature="ftr_stock_in">
             <PurchaseCreate />
           </RouteCheck>
         ),
@@ -540,7 +546,7 @@ const router = createBrowserRouter([
       {
         path: "pos",
         element: (
-          <RouteCheck requiredRight="stock-out.create">
+          <RouteCheck requiredRight="stock-out.create" requiredModuleFeature="ftr_stock_out">
             <Pos />
           </RouteCheck>
         ),
@@ -548,7 +554,7 @@ const router = createBrowserRouter([
       {
         path: "product/in",
         element: (
-          <RouteCheck requiredRight="purchase.view">
+          <RouteCheck requiredRight="purchase.view" requiredModuleFeature="ftr_stock_in">
             <Purchase />
           </RouteCheck>
         ),
@@ -1101,6 +1107,10 @@ const router = createBrowserRouter([
         path: "e-templates/:templateId/builder",
         element: <ETemplateBuilder />,
       },
+      {
+        path: "e-categories/:categoryId/catalog",
+        element: <ETemplateCatalog />,
+      },
       { path: "content/pages", element: <ContentPages /> },
       { path: "content/pages/create", element: <ContentPageForm /> },
       { path: "content/pages/:pageId/edit", element: <ContentPageForm /> },
@@ -1128,3 +1138,6 @@ const router = createBrowserRouter([
 ]);
 
 export default router;
+
+
+

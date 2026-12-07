@@ -250,6 +250,8 @@ class PreferanceService
                 'chat_support_channel' => $this->normalizeScalarInput($company->chat_support_channel ?? null),
                 'facebook_page_id' => $this->normalizeScalarInput($company->facebook_page_id ?? null),
                 'whatsapp_number' => $this->normalizeScalarInput($company->whatsapp_number ?? null),
+                'tawk_property_id' => $this->normalizeScalarInput($company->tawk_property_id ?? null),
+                'tawk_widget_id' => $this->normalizeScalarInput($company->tawk_widget_id ?? null),
                 'gtm_id' => $this->normalizeScalarInput($company->gtm_id ?? null),
                 'facebook_pixel_id' => $this->normalizeScalarInput($company->facebook_pixel_id ?? null),
                 'facebook_pixel_access_token' => $this->normalizeScalarInput($company->facebook_pixel_access_token ?? null),
@@ -370,6 +372,8 @@ class PreferanceService
             'chat_support_channel' => 'chat_support_channel',
             'facebook_page_id' => 'facebook_page_id',
             'whatsapp_number' => 'whatsapp_number',
+            'tawk_property_id' => 'tawk_property_id',
+            'tawk_widget_id' => 'tawk_widget_id',
             'gtm_id' => 'gtm_id',
             'facebook_pixel_id' => 'facebook_pixel_id',
             'facebook_pixel_access_token' => 'facebook_pixel_access_token',
@@ -409,6 +413,13 @@ class PreferanceService
           if ($this->companyHasColumn('allow_guest_checkout')) {
               $fieldMappings['allow_guest_checkout'] = 'allow_guest_checkout';
           }
+
+        if ($request->input('chat_support_channel') === 'tawk') {
+            $request->validate([
+                'tawk_property_id' => 'required|string|regex:/^[a-f0-9]{24}$/',
+                'tawk_widget_id' => 'required|string|max:64|regex:/^[a-zA-Z0-9]+$/',
+            ]);
+        }
 
         $updateData = [];
 
@@ -461,7 +472,11 @@ class PreferanceService
                 } elseif (in_array($key, ['facebook_link', 'twitter_link', 'instagram_link', 'linkedin_link', 'youtube_link'])) {
                     $validationRules = 'nullable|url';
                 } elseif ($key === 'chat_support_channel') {
-                    $validationRules = 'nullable|in:facebook,whatsapp';
+                    $validationRules = 'nullable|in:facebook,whatsapp,tawk';
+                } elseif ($key === 'tawk_property_id') {
+                    $validationRules = 'nullable|string|regex:/^[a-f0-9]{24}$/';
+                } elseif ($key === 'tawk_widget_id') {
+                    $validationRules = 'nullable|string|max:64|regex:/^[a-zA-Z0-9]+$/';
                 } elseif ($key === 'allow_guest_checkout') {
                     $validationRules = 'nullable|boolean';
                 } elseif (in_array($key, ['google_client_id', 'google_client_secret'], true)) {

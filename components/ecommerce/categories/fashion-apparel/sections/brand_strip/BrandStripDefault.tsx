@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Navigation } from "swiper/modules";
+import { Swiper, SwiperSlide } from "swiper/react";
 import { fetchStorefrontJson } from "@/lib/storefront-api-cache";
 import type { FashionSectionProps } from "../../types";
+
+import "swiper/css";
+import "swiper/css/navigation";
 
 type Brand = {
 	id: string;
@@ -56,18 +61,29 @@ const normalizeSort = (value: unknown) => {
 	return aliases[sort] || sort || "products-desc";
 };
 
-function BrandImage({ src, alt }: { src: string; alt: string }) {
-	const [imageSrc, setImageSrc] = useState(src || FALLBACK_IMAGE);
+function BrandLogo({ brand }: { brand: Brand }) {
+	const [imageSrc, setImageSrc] = useState(brand.image || FALLBACK_IMAGE);
 
 	return (
-		<Image
-			src={imageSrc}
-			alt={alt}
-			fill
-			sizes="(min-width: 1024px) 150px, (min-width: 640px) 22vw, 30vw"
-			className="object-contain p-5 transition duration-300 group-hover:scale-105"
-			onError={() => setImageSrc(FALLBACK_IMAGE)}
-		/>
+		<Link
+			href={brand.url}
+			className="group/card block"
+			aria-label={`Shop ${brand.name}`}
+		>
+			<span className="relative block aspect-[4/3] overflow-hidden rounded-xl border border-gray-100 bg-gray-100 shadow-sm">
+				<Image
+					src={imageSrc}
+					alt={`${brand.name} logo`}
+					fill
+					sizes="(min-width: 1024px) 236px, (min-width: 640px) 220px, 190px"
+					className="object-cover transition duration-500 group-hover/card:scale-[1.03]"
+					onError={() => setImageSrc(FALLBACK_IMAGE)}
+				/>
+			</span>
+			<span className="mt-4 block truncate text-sm font-medium text-primary-black sm:text-base">
+				{brand.name}
+			</span>
+		</Link>
 	);
 }
 
@@ -116,13 +132,16 @@ function sortBrands(brands: Brand[], sortBy: string) {
 
 function BrandStripSkeleton({ itemCount }: { itemCount: number }) {
 	return (
-		<section className="container mx-auto my-14 rounded-20 border border-gray-200 bg-white p-6 md:p-8" aria-busy="true">
-			<div className="mb-8 h-8 w-52 animate-pulse rounded bg-gray-200" />
-			<div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+		<section className="container mx-auto my-14 overflow-hidden rounded-20 border border-gray-200 bg-white p-6 md:p-8" aria-busy="true">
+			<div className="mb-8 space-y-3">
+				<div className="h-8 w-52 animate-pulse rounded bg-gray-200" />
+				<div className="h-5 w-80 max-w-full animate-pulse rounded bg-gray-100" />
+			</div>
+			<div className="flex gap-7 overflow-hidden py-2">
 				{Array.from({ length: itemCount }).map((_, index) => (
-					<div key={index} className="space-y-3">
+					<div key={index} className="w-[220px] shrink-0">
 						<div className="aspect-[4/3] animate-pulse rounded-xl bg-gray-100" />
-						<div className="mx-auto h-4 w-2/3 animate-pulse rounded bg-gray-200" />
+						<div className="mt-4 h-4 w-24 animate-pulse rounded bg-gray-100" />
 					</div>
 				))}
 			</div>
@@ -145,7 +164,6 @@ export default function BrandStripDefault({ section, host, demoOnly }: FashionSe
 	const navigationId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 	const previousClass = `brand-strip-prev-${navigationId}`;
 	const nextClass = `brand-strip-next-${navigationId}`;
-	const scrollRef = useRef<HTMLDivElement>(null);
 	const [brands, setBrands] = useState<Brand[]>([]);
 	const [loading, setLoading] = useState(dataModel === "brands");
 
@@ -201,46 +219,51 @@ export default function BrandStripDefault({ section, host, demoOnly }: FashionSe
 
 		return sortBrands(nextBrands, sortFilter || "products-desc").slice(0, itemsAllow);
 	})();
+	const carouselBrands = visibleBrands.length > 1 && visibleBrands.length < 12
+		? Array.from({ length: Math.ceil(12 / visibleBrands.length) }, () => visibleBrands).flat()
+		: visibleBrands;
 
 	const heading = textValue(content.heading ?? content.title ?? config.heading, textValue(section.title, "Popular Brands"));
 	const subheading = textValue(content.subheading ?? content.sub_title ?? config.subheading, textValue(section.subtitle, "Explore trusted brands from this store."));
-
-	const scrollBy = (direction: number) => {
-		scrollRef.current?.scrollBy({ left: direction * Math.max(scrollRef.current.clientWidth * 0.8, 280), behavior: "smooth" });
-	};
 
 	if (dataModel !== "brands") return null;
 	if (loading) return <BrandStripSkeleton itemCount={Math.min(itemsAllow, 6)} />;
 
 	return (
-		<section data-storefront-section="fashion-apparel-brand-strip-default" className="container mx-auto my-14 rounded-20 border border-gray-200 bg-white p-6 md:p-8">
-			<div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-				<div>
+		<section data-storefront-section="fashion-apparel-brand-strip-default" className="container mx-auto my-14 overflow-hidden rounded-20 border border-gray-200 bg-white p-6 md:p-8">
+			<div className="mb-8 flex items-start justify-between gap-4">
+				<div className="min-w-0">
 					<h2 className="text-2xl font-semibold text-primary-black">{heading}</h2>
 					{subheading ? <p className="mt-2 text-primary-body">{subheading}</p> : null}
 				</div>
 				{visibleBrands.length > 1 ? (
-					<div className="flex gap-2">
-						<button type="button" aria-label="Previous brands" className={`${previousClass} inline-flex size-9 items-center justify-center rounded-full border border-gray-200 text-primary-black transition hover:border-primary-black hover:bg-primary-black hover:text-white`} onClick={() => scrollBy(-1)}>
-							<ChevronLeft className="size-4" />
+					<div className="flex shrink-0 gap-2">
+						<button type="button" aria-label="Previous brands" className={`${previousClass} group inline-flex size-10 !cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white transition hover:border-primary-black hover:bg-primary-black`}>
+							<ChevronLeft aria-hidden="true" className="size-5 stroke-primary-black transition-colors group-hover:stroke-white" />
 						</button>
-						<button type="button" aria-label="Next brands" className={`${nextClass} inline-flex size-9 items-center justify-center rounded-full border border-gray-200 text-primary-black transition hover:border-primary-black hover:bg-primary-black hover:text-white`} onClick={() => scrollBy(1)}>
-							<ChevronRight className="size-4" />
+						<button type="button" aria-label="Next brands" className={`${nextClass} group inline-flex size-10 !cursor-pointer items-center justify-center rounded-full border border-gray-200 bg-white transition hover:border-primary-black hover:bg-primary-black`}>
+							<ChevronRight aria-hidden="true" className="size-5 stroke-primary-black transition-colors group-hover:stroke-white" />
 						</button>
 					</div>
 				) : null}
 			</div>
 
 			{visibleBrands.length ? (
-				<div ref={scrollRef} className="grid grid-flow-col auto-cols-[calc(50%-0.5rem)] gap-4 overflow-x-auto pb-2 [scrollbar-width:none] sm:auto-cols-[calc(25%-0.75rem)] lg:auto-cols-[calc(16.666%-0.833rem)] [&::-webkit-scrollbar]:hidden">
-					{visibleBrands.map((brand) => (
-						<Link key={brand.id} href={brand.url} className="group min-w-0 rounded-xl border border-gray-100 bg-gray-50 p-3 transition hover:border-gray-300 hover:bg-white">
-							<div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-white">
-								<BrandImage key={`${brand.id}-${brand.image}`} src={brand.image} alt={`${brand.name} logo`} />
-							</div>
-							<p className="mt-3 truncate text-center text-sm font-semibold text-primary-black">{brand.name}</p>
-						</Link>
-					))}
+				<div className="overflow-hidden py-3">
+					<Swiper
+						modules={[Navigation]}
+						spaceBetween={28}
+						slidesPerView="auto"
+						loop={visibleBrands.length > 1}
+						navigation={{ prevEl: `.${previousClass}`, nextEl: `.${nextClass}`, addIcons: false }}
+						a11y={{ containerMessage: heading, prevSlideMessage: "Previous brands", nextSlideMessage: "Next brands" }}
+					>
+						{carouselBrands.map((brand, index) => (
+							<SwiperSlide key={`${brand.id}-${brand.image}-${index}`} className="!w-[190px] sm:!w-[220px] lg:!w-[236px]">
+								<BrandLogo brand={brand} />
+							</SwiperSlide>
+						))}
+					</Swiper>
 				</div>
 			) : (
 				<div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-6 py-12 text-center text-sm text-primary-body">No brands found.</div>

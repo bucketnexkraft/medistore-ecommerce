@@ -17,7 +17,7 @@ export default function StorefrontInitialPreloader() {
 		<>
 			{visible ? (
 				<main
-					className="fixed inset-0 z-[9999] flex min-h-screen items-center justify-center bg-[#f3f1f1] px-6"
+					className="pointer-events-none fixed inset-0 z-[9999] flex min-h-screen items-center justify-center bg-[#f3f1f1] px-6"
 					aria-busy="true"
 					aria-live="polite"
 				>

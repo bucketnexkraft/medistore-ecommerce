@@ -17,6 +17,8 @@ type TrackingOrder = {
 	order_id: string;
 	status: string;
 	status_label: string;
+	cancelled_by?: string | null;
+	call_confirmation_status?: string;
 	payment_method: string;
 	payment_status: string;
 	shipping_amount: number;
@@ -76,6 +78,11 @@ const statusToneMap: Record<
 		label: "Pending",
 		className: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
 		icon: <Clock3 size={14} />,
+	},
+	confirmed: {
+		label: "Confirmed",
+		className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+		icon: <CheckCircle2 size={14} />,
 	},
 	processing: {
 		label: "Processing",
@@ -308,7 +315,7 @@ export function PublicOrderTrackingClient() {
 									<p className="text-sm text-slate-500">The latest step is highlighted automatically.</p>
 								</div>
 
-								<div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+								<div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
 									{steps.map((step) => (
 										<div key={step.id} className="rounded-2xl border border-slate-200 p-4">
 											<div
@@ -317,14 +324,14 @@ export function PublicOrderTrackingClient() {
 														? "bg-emerald-50 text-emerald-700"
 														: step.current
 															? "bg-slate-950 text-white"
-															: "bg-slate-100 text-slate-500"
+															: "bg-amber-100 text-amber-700"
 												}`}
 											>
-												{step.completed ? <CheckCircle2 size={18} /> : step.current ? <Clock3 size={18} /> : <CircleDashed size={18} />}
+												{step.completed ? <CheckCircle2 size={18} /> : step.current ? <Clock3 size={18} /> : <Clock3 size={18} />}
 											</div>
 											<p className="mt-4 text-sm font-semibold text-slate-950">{step.label}</p>
 											<p className="mt-2 text-sm text-slate-500">
-												{step.completed ? "Completed" : step.current ? "Current step" : "Waiting"}
+												{step.completed ? "Completed" : step.current ? "Current step" : "Pending"}
 											</p>
 										</div>
 									))}

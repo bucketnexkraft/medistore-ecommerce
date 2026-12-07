@@ -18,7 +18,7 @@ type FooterLink = {
 type FooterColumn = {
 	title: string;
 	note?: string;
-	links: FooterLink[];
+	links: FooterLink[]; 
 };
 
 type FooterGroup = {

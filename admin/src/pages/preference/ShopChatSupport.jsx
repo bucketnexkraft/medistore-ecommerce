@@ -14,6 +14,8 @@ export default function ShopChatSupport() {
   const [chatChannel, setChatChannel] = useState("facebook");
   const [facebookPageId, setFacebookPageId] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [tawkPropertyId, setTawkPropertyId] = useState("");
+  const [tawkWidgetId, setTawkWidgetId] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -30,9 +32,11 @@ export default function ShopChatSupport() {
         };
 
         const storedChannel = String(readValue("chat_support_channel") || "facebook").toLowerCase();
-        setChatChannel(storedChannel === "whatsapp" ? "whatsapp" : "facebook");
+        setChatChannel(["facebook", "whatsapp", "tawk"].includes(storedChannel) ? storedChannel : "facebook");
         setFacebookPageId(String(readValue("facebook_page_id") || ""));
         setWhatsappNumber(String(readValue("whatsapp_number") || ""));
+        setTawkPropertyId(String(readValue("tawk_property_id") || ""));
+        setTawkWidgetId(String(readValue("tawk_widget_id") || ""));
       } catch (error) {
         console.error("Failed to load chat support preferences", error);
       }
@@ -42,6 +46,11 @@ export default function ShopChatSupport() {
   }, [accessToken, companyId]);
 
   const saveChatSupport = async () => {
+    if (chatChannel === "tawk" && (!/^[a-f0-9]{24}$/.test(tawkPropertyId.trim()) || !/^[a-zA-Z0-9]+$/.test(tawkWidgetId.trim()) || tawkWidgetId.trim().length > 64)) {
+      toast.error("Enter a valid tawk.to Property ID and Widget ID from your widget embed URL.");
+      return;
+    }
+
     try {
       setIsSaving(true);
 
@@ -49,8 +58,11 @@ export default function ShopChatSupport() {
       formData.append("chat_support_channel", chatChannel);
       formData.append("facebook_page_id", facebookPageId);
       formData.append("whatsapp_number", whatsappNumber);
+      formData.append("tawk_property_id", tawkPropertyId.trim());
+      formData.append("tawk_widget_id", tawkWidgetId.trim());
 
       await updateCompanyPreference(accessToken, formData);
+      window.dispatchEvent(new Event("chat-support-updated"));
 
       Swal.fire({
         icon: "success",
@@ -106,6 +118,7 @@ export default function ShopChatSupport() {
                 {[
                   { id: "facebook", label: "Facebook" },
                   { id: "whatsapp", label: "Whatsapp" },
+                  { id: "tawk", label: "tawk.to / Bot Reply" },
                 ].map((option) => {
                   const active = chatChannel === option.id;
 
@@ -125,7 +138,7 @@ export default function ShopChatSupport() {
                         {option.label}
                       </span>
                       <span className={`text-xs uppercase tracking-[0.22em] ${active ? "text-white/70" : "text-black/45"}`}>
-                        Active
+                        {active ? "Active" : "Select"}
                       </span>
                     </button>
                   );
@@ -141,6 +154,7 @@ export default function ShopChatSupport() {
                 <li>• Keep only one primary chat channel active for cleaner customer support.</li>
                 <li>• Facebook uses a Page ID.</li>
                 <li>• WhatsApp uses your business number.</li>
+                <li>• tawk.to uses a Property ID and Widget ID. Configure bot replies in your tawk.to dashboard.</li>
               </ul>
             </div>
           </aside>
@@ -153,16 +167,38 @@ export default function ShopChatSupport() {
                     Configuration
                   </p>
                   <h2 className="mt-2 text-2xl font-semibold text-black">
-                    {isFacebook ? "Facebook Chat Setup" : "WhatsApp Chat Setup"}
+                    {chatChannel === "tawk" ? "tawk.to Bot Reply Setup" : isFacebook ? "Facebook Chat Setup" : "WhatsApp Chat Setup"}
                   </h2>
                 </div>
                 <div className="rounded-full border border-black/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.24em] text-black/65">
-                  {isFacebook ? "Page ID" : "Phone Number"}
+                  {chatChannel === "tawk" ? "Live Chat & Bot" : isFacebook ? "Page ID" : "Phone Number"}
                 </div>
               </div>
 
               <div className="mt-6">
-                {isFacebook ? (
+                {chatChannel === "tawk" ? (
+                  <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
+                    <div className="rounded-[20px] border border-black/10 bg-slate-50 p-5">
+                      <h3 className="text-lg font-semibold text-black">Connect tawk.to and enable bot replies</h3>
+                      <ol className="mt-4 space-y-3 text-sm leading-6 text-black/75">
+                        <li>1. In your tawk.to dashboard, open Administration → Channels → Chat Widget and copy the widget embed URL.</li>
+                        <li>2. From https://embed.tawk.to/PROPERTY_ID/WIDGET_ID, enter both IDs here and save.</li>
+                        <li>3. Set up AI Assist in tawk.to, add your FAQ or knowledge sources, test the agent, and enable it for this widget.</li>
+                        <li>For a fixed welcome message, configure a trigger in tawk.to.</li>
+                      </ol>
+                      <a href="https://help.tawk.to/article/getting-started-with-ai-assist" target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-semibold underline">AI Assist setup guide</a>
+                    </div>
+                    <div className="space-y-4">
+                      {[{ label: "tawk.to Property ID", value: tawkPropertyId, change: setTawkPropertyId, placeholder: "24-character Property ID" }, { label: "tawk.to Widget ID", value: tawkWidgetId, change: setTawkWidgetId, placeholder: "Widget ID from your embed URL" }].map((field) => (
+                        <label key={field.label} className="block">
+                          <span className="mb-2 block text-sm font-medium text-black">{field.label}</span>
+                          <input type="text" value={field.value} onChange={(e) => field.change(e.target.value)} placeholder={field.placeholder} className="h-14 w-full rounded-2xl border border-black/10 bg-white px-5 text-base text-black outline-none transition placeholder:text-black/30 focus:border-black/30 focus:ring-4 focus:ring-black/5" />
+                        </label>
+                      ))}
+                      <p className="text-sm leading-6 text-black/75">Saving connects your storefront and admin dashboard to the widget. Bot answers and automation are managed in tawk.to.</p>
+                    </div>
+                  </div>
+                ) : isFacebook ? (
                   <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
                     <div className="rounded-[20px] border border-black/10 bg-slate-50 p-5">
                       <h3 className="text-lg font-semibold text-black">

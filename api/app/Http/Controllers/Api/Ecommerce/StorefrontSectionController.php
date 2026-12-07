@@ -17,8 +17,8 @@ class StorefrontSectionController extends Controller
         }
 
         $payload = Cache::remember(
-            'demo-preview:' . $key . ':' . sha1(request()->fullUrl()),
-            now()->addMinutes(10),
+            'demo-preview:v2:' . $key . ':' . sha1(request()->fullUrl()),
+            now()->addSeconds(3),
             fn () => $loader()->getData(true)
         );
 

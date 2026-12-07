@@ -54,6 +54,8 @@ class Company extends Model
         'chat_support_channel',
         'facebook_page_id',
         'whatsapp_number',
+        'tawk_property_id',
+        'tawk_widget_id',
         'gtm_id',
         'facebook_pixel_id',
         'facebook_pixel_access_token',

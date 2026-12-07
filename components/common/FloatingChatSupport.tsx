@@ -1,5 +1,7 @@
 "use client";
 
+import { TawkChatSupport } from "./TawkChatSupport";
+
 import { fetchStorefrontJson } from "@/lib/storefront-api-cache";
 import { normalizePreferencesData } from "@/lib/storefront-preferences";
 import { usePathname } from "next/navigation";
@@ -9,6 +11,8 @@ type FloatingChatSupportProps = {
 	chatSupportChannel?: string | null;
 	facebookPageId?: string | null;
 	whatsappNumber?: string | null;
+	tawkPropertyId?: string | null;
+	tawkWidgetId?: string | null;
 };
 
 function WhatsappIcon() {
@@ -64,17 +68,23 @@ export function FloatingChatSupport({
 	chatSupportChannel,
 	facebookPageId,
 	whatsappNumber,
+	tawkPropertyId,
+	tawkWidgetId,
 }: FloatingChatSupportProps) {
 	const pathname = usePathname();
 	const initialSupportState = {
 		chatSupportChannel: String(chatSupportChannel || "").trim(),
 		facebookPageId: String(facebookPageId || "").trim(),
 		whatsappNumber: String(whatsappNumber || "").trim(),
+		tawkPropertyId: String(tawkPropertyId || "").trim(),
+		tawkWidgetId: String(tawkWidgetId || "").trim(),
 	};
 	const [supportState, setSupportState] = useState({
 		chatSupportChannel: initialSupportState.chatSupportChannel,
 		facebookPageId: initialSupportState.facebookPageId,
 		whatsappNumber: initialSupportState.whatsappNumber,
+		tawkPropertyId: initialSupportState.tawkPropertyId,
+		tawkWidgetId: initialSupportState.tawkWidgetId,
 	});
 
 	useEffect(() => {
@@ -93,6 +103,8 @@ export function FloatingChatSupport({
 					chatSupportChannel: String(preferences.chat_support_channel ?? "").trim(),
 					facebookPageId: String(preferences.facebook_page_id ?? "").trim(),
 					whatsappNumber: String(preferences.whatsapp_number ?? "").trim(),
+					tawkPropertyId: String(preferences.tawk_property_id ?? "").trim(),
+					tawkWidgetId: String(preferences.tawk_widget_id ?? "").trim(),
 				});
 			} catch {
 				return;
@@ -106,16 +118,24 @@ export function FloatingChatSupport({
 		};
 	}, []);
 
-	if (
-		pathname.startsWith("/user-dashboard")
+	const hidden = (
+		pathname === "/admin"
+		|| pathname.startsWith("/admin/")
+		|| pathname === "/backoffice"
+		|| pathname.startsWith("/backoffice/")
+		|| pathname.startsWith("/user-dashboard")
 		|| pathname.startsWith("/checkout")
 		|| pathname.startsWith("/login")
 		|| pathname.startsWith("/register")
 		|| pathname.startsWith("/seller-dashboard")
 		|| pathname.startsWith("/template-preview")
-	) {
-		return null;
+	);
+
+	if (supportState.chatSupportChannel.toLowerCase() === "tawk") {
+		return <TawkChatSupport propertyId={supportState.tawkPropertyId} widgetId={supportState.tawkWidgetId} hidden={hidden} />;
 	}
+
+	if (hidden) return null;
 
 	const whatsappUrl = normalizeWhatsappUrl(supportState.whatsappNumber);
 	const facebookUrl = normalizeFacebookUrl(supportState.facebookPageId);

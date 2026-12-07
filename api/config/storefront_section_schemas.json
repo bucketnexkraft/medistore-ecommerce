@@ -32,51 +32,6 @@
         }
       },
 
-      "header-minimal": {
-        "social_links": {
-          "input_type": "repeater",
-          "label": "Social links",
-          "item_fields": {
-            "icon": {
-              "input_type": "iconpicker",
-              "label": "Icon"
-            },
-            "url": {
-              "input_type": "text",
-              "label": "URL",
-              "placeholder": "https://example.com"
-            }
-          }
-        },
-        "search_placeholder_text": {
-          "input_type": "text",
-          "label": "Search placeholder",
-          "placeholder": "Search any product..."
-        }
-      },
-
-      "header-classic": {
-        "social_links": {
-          "input_type": "repeater",
-          "label": "Social links",
-          "item_fields": {
-            "icon": {
-              "input_type": "iconpicker",
-              "label": "Icon"
-            },
-            "url": {
-              "input_type": "text",
-              "label": "URL",
-              "placeholder": "https://example.com"
-            }
-          }
-        },
-        "search_placeholder_text": {
-          "input_type": "text",
-          "label": "Search placeholder",
-          "placeholder": "Search any product..."
-        }
-      },
       "header-compact": {
         "social_links": {
           "input_type": "repeater",
@@ -314,37 +269,6 @@
           "max": 24,
           "default": 8
         }
-      },
-      "category-stacked": {
-        "heading": {
-          "input_type": "text",
-          "label": "Heading"
-        },
-        "data_model": {
-          "input_type": "select",
-          "label": "Data model",
-          "options": [
-            "categories"
-          ],
-          "default": "categories"
-        },
-        "items_allow": {
-          "input_type": "number",
-          "label": "Items allowed",
-          "min": 1,
-          "max": 24,
-          "default": 8
-        },
-        "filter": {
-          "input_type": "filters",
-          "label": "Filters",
-          "options": [
-            "parent_id",
-            "featured",
-            "status",
-            "sort_by"
-          ]
-        }
       }
     },
     "category_grid": {
@@ -483,6 +407,34 @@
     },
     "products": {
       "products-default": {
+        "heading": {
+          "input_type": "text",
+          "label": "Heading"
+        },
+        "data_model": {
+          "input_type": "select",
+          "label": "Data model",
+          "options": [
+            "products"
+          ],
+          "default": "products"
+        },
+        "items_allow": {
+          "input_type": "number",
+          "label": "Items allowed",
+          "min": 1,
+          "max": 24,
+          "default": 8
+        },
+        "filter": {
+          "input_type": "filters",
+          "label": "Filters",
+          "options": [
+            "demand_tag"
+          ]
+        }
+      },
+      "products-one": {
         "heading": {
           "input_type": "text",
           "label": "Heading"
@@ -884,40 +836,6 @@
     },
     "product_filter": {
       "product-filter-default": {
-        "heading": {
-          "input_type": "text",
-          "label": "Heading"
-        },
-        "data_model": {
-          "input_type": "select",
-          "label": "Data model",
-          "options": [
-            "products"
-          ],
-          "default": "products"
-        },
-        "items_allow": {
-          "input_type": "number",
-          "label": "Items allowed",
-          "min": 1,
-          "max": 24,
-          "default": 8
-        },
-        "filter": {
-          "input_type": "filters",
-          "label": "Filters",
-          "options": [
-            "category_id",
-            "brand_id",
-            "min_price",
-            "max_price",
-            "in_stock",
-            "sort_by",
-            "demand_tag"
-          ]
-        }
-      },
-      "product-filter-highlight": {
         "heading": {
           "input_type": "text",
           "label": "Heading"
@@ -1817,40 +1735,6 @@
             "demand_tag"
           ]
         }
-      },
-      "product-filter-highlight": {
-        "heading": {
-          "input_type": "text",
-          "label": "Heading"
-        },
-        "data_model": {
-          "input_type": "select",
-          "label": "Data model",
-          "options": [
-            "products"
-          ],
-          "default": "products"
-        },
-        "items_allow": {
-          "input_type": "number",
-          "label": "Items allowed",
-          "min": 1,
-          "max": 24,
-          "default": 8
-        },
-        "filter": {
-          "input_type": "filters",
-          "label": "Filters",
-          "options": [
-            "category_id",
-            "brand_id",
-            "min_price",
-            "max_price",
-            "in_stock",
-            "sort_by",
-            "demand_tag"
-          ]
-        }
       }
     },
     "group_purchase": {
@@ -2396,40 +2280,6 @@
     },
     "product_filter": {
       "product-filter-default": {
-        "heading": {
-          "input_type": "text",
-          "label": "Heading"
-        },
-        "data_model": {
-          "input_type": "select",
-          "label": "Data model",
-          "options": [
-            "products"
-          ],
-          "default": "products"
-        },
-        "items_allow": {
-          "input_type": "number",
-          "label": "Items allowed",
-          "min": 1,
-          "max": 24,
-          "default": 8
-        },
-        "filter": {
-          "input_type": "filters",
-          "label": "Filters",
-          "options": [
-            "category_id",
-            "brand_id",
-            "min_price",
-            "max_price",
-            "in_stock",
-            "sort_by",
-            "demand_tag"
-          ]
-        }
-      },
-      "product-filter-highlight": {
         "heading": {
           "input_type": "text",
           "label": "Heading"

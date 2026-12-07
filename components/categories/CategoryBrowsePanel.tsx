@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import CategoryProductsGrid from "@/components/categories/CategoryProductsGrid";
+import { useCurrency } from "@/components/providers/CurrencyProvider";
 import { apiFetch } from "@/lib/api-client";
 
 type Subcategory = {
@@ -51,6 +52,8 @@ export default function CategoryBrowsePanel({
 	initialProducts,
 	initialMeta,
 }: CategoryBrowsePanelProps) {
+	const { selectedCurrency, formatAmount } = useCurrency();
+	const exchangeRate = Number(selectedCurrency.exchangeRate) > 0 ? Number(selectedCurrency.exchangeRate) : 1;
 	const [products, setProducts] = useState<CategoryProduct[]>(initialProducts);
 	const [productsMeta, setProductsMeta] = useState(initialMeta);
 	const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -64,6 +67,10 @@ export default function CategoryBrowsePanel({
 	}, [products]);
 
 	const filteredProducts = useMemo(() => {
+		const under50 = 50 / exchangeRate;
+		const under100 = 100 / exchangeRate;
+		const under250 = 250 / exchangeRate;
+
 		return products.filter((product) => {
 			const matchesSubcategory =
 				selectedSubcategories.length === 0 ||
@@ -80,15 +87,15 @@ export default function CategoryBrowsePanel({
 			const matchesPrice =
 				selectedPriceRanges.length === 0 ||
 				selectedPriceRanges.some((range) => {
-					if (range === "under-50") return product.price < 50;
-					if (range === "50-100") return product.price >= 50 && product.price < 100;
-					if (range === "100-250") return product.price >= 100 && product.price < 250;
-					return product.price >= 250;
+					if (range === "under-50") return product.price < under50;
+					if (range === "50-100") return product.price >= under50 && product.price < under100;
+					if (range === "100-250") return product.price >= under100 && product.price < under250;
+					return product.price >= under250;
 				});
 
 			return matchesSubcategory && matchesBrand && matchesStock && matchesPrice;
 		});
-	}, [products, selectedBrands, selectedPriceRanges, selectedSubcategories, stockFilter]);
+	}, [exchangeRate, products, selectedBrands, selectedPriceRanges, selectedSubcategories, stockFilter]);
 
 	const toggleItem = (value: string, selected: string[], setSelected: (next: string[]) => void) => {
 		setSelected(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value]);
@@ -211,13 +218,13 @@ export default function CategoryBrowsePanel({
 					</div>
 
 					<div>
-						<h3 className="mb-4 text-sm font-semibold text-gray-900">Price Range</h3>
+						<h3 className="mb-4 text-sm font-semibold text-gray-900">Price Range ({selectedCurrency.code})</h3>
 						<div className="space-y-3">
 							{[
-								{ id: "under-50", label: "Under 50" },
-								{ id: "50-100", label: "50 - 100" },
-								{ id: "100-250", label: "100 - 250" },
-								{ id: "250-plus", label: "250+" },
+								{ id: "under-50", label: `Under ${formatAmount(50, true)}` },
+								{ id: "50-100", label: `${formatAmount(50, true)} - ${formatAmount(100, true)}` },
+								{ id: "100-250", label: `${formatAmount(100, true)} - ${formatAmount(250, true)}` },
+								{ id: "250-plus", label: `${formatAmount(250, true)}+` },
 							].map((range) => (
 								<label key={range.id} className="flex cursor-pointer items-center gap-3">
 									<input

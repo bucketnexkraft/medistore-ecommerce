@@ -130,14 +130,28 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
 								<Package className="h-4 w-4 text-primary-green" />
 								Storefront Catalog
 							</div>
-							<h1 className="text-3xl font-bold text-primary-black md:text-4xl">{data.heading}</h1>
+							<h1 className="text-3xl font-bold text-primary-black md:text-4xl">
+								{data.heading}
+							</h1>
 							<p className="mt-3 text-base leading-7 text-primary-body">{data.subheading}</p>
 						</div>
 
 						<div className="grid grid-cols-3 gap-3 sm:gap-4">
-							<MiniStat label="Products" value={data.stats.products_count} icon={<Package className="h-4 w-4" />} />
-							<MiniStat label="Categories" value={data.stats.categories_count} icon={<Shapes className="h-4 w-4" />} />
-							<MiniStat label="Brands" value={data.stats.brands_count} icon={<Tags className="h-4 w-4" />} />
+							<MiniStat
+								label="Products"
+								value={data.stats.products_count}
+								icon={<Package className="h-4 w-4" />}
+							/>
+							<MiniStat
+								label="Categories"
+								value={data.stats.categories_count}
+								icon={<Shapes className="h-4 w-4" />}
+							/>
+							<MiniStat
+								label="Brands"
+								value={data.stats.brands_count}
+								icon={<Tags className="h-4 w-4" />}
+							/>
 						</div>
 					</div>
 				</div>
@@ -219,18 +233,12 @@ async function getProductsPageData(searchParams: Record<string, string | string[
 	}
 }
 
-function MiniStat({
-	label,
-	value,
-	icon,
-}: {
-	label: string;
-	value: number;
-	icon: ReactNode;
-}) {
+function MiniStat({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
 	return (
 		<div className="rounded-2xl bg-[#f8fafc] px-4 py-3 text-center">
-			<div className="mx-auto mb-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-primary-green shadow-sm">{icon}</div>
+			<div className="mx-auto mb-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-primary-green shadow-sm">
+				{icon}
+			</div>
 			<p className="text-lg font-bold text-primary-black">{value.toLocaleString()}</p>
 			<p className="text-xs font-medium text-primary-body">{label}</p>
 		</div>

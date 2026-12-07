@@ -23,7 +23,6 @@ use App\Models\RewordSetup;
 use App\Models\SalesChannel as InventorySalesChannel;
 use App\Models\User;
 use App\Models\UserShipping;
-use App\Services\CompanySmsService;
 use App\Services\Api\CommissionSubscriptionService;
 use App\Services\CompanyPlanFeatureService;
 use App\Data\FeaturePreference;
@@ -525,7 +524,7 @@ class CustomerOrderService
 
         $orders = CustomerOrder::query()
             ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
-            ->where('user_id', (string) Auth::id())
+            ->where('customer_id', (string) Auth::id())
             ->when($status !== '' && $status !== 'all', fn ($query) => $query->where('order_status', $status))
             ->with(array_filter([
                 'items.product.returnSetup',
@@ -561,7 +560,7 @@ class CustomerOrderService
             'shipping.address_id' => 'nullable|string',
             'shipping.first_name' => 'required|string|max:100',
             'shipping.last_name' => 'nullable|string|max:100',
-            'shipping.email' => 'nullable|email|max:255',
+            'shipping.email' => 'required|email|max:255',
             'shipping.phone' => 'required|string|max:100',
             'shipping.address' => 'required|string|max:1000',
             'shipping.city' => 'required|string|max:120',
@@ -624,6 +623,9 @@ class CustomerOrderService
                 $shippingAmount = (float) $pricing['shipping'];
                 $totalAmount = (float) $pricing['total'];
                 $companyId = $this->resolveOrderCompanyId($lineItems);
+                if (!$companyId) {
+                    throw new \RuntimeException('All order items must belong to the same store.');
+                }
                 $company = $companyId ? Company::query()->find($companyId) : null;
 
                 if (! $isAuthenticatedCustomer && ! $this->companyAllowsGuestCheckout($company)) {
@@ -638,7 +640,7 @@ class CustomerOrderService
                     'company_id' => $companyId,
                     'payment_method' => $gateway ? (string) $gateway->name : 'cod',
                     'payment_status' => 'pending',
-                    'order_status' => $isGatewayCheckout ? 'pending' : 'processing',
+                    'order_status' => 'pending',
                     'group_purchase_id' => $groupPurchase?->id,
                     'group_purchase_discount_status' => $groupPurchase ? 'pending' : 'none',
                     'group_discount_amount' => 0,
@@ -658,12 +660,13 @@ class CustomerOrderService
                         $lineItem['combination'] ?? null,
                     );
 
-                    CustomerOrderItem::query()->create([
+                    $saleItem = CustomerOrderItem::query()->create([
                         'order_id' => $order->id,
                         'company_id' => $lineItem['company_id'],
                         'product_id' => $lineItem['product_id'],
                         'inventory_id' => $allocation['inventory_id'],
                         'inventory_item_id' => $allocation['inventory_item_id'],
+                        'stock_allocations' => $allocation['allocations'],
                         'product_name' => $lineItem['product_name'],
                         'product_slug' => $lineItem['product_slug'],
                         'product_image' => $lineItem['product_image'],
@@ -675,7 +678,12 @@ class CustomerOrderService
                         'tax_amount' => $lineItem['tax_amount'],
                         'line_total' => $lineItem['line_total'],
                     ]);
+                    app(\App\Services\EcommerceSaleService::class)->recordStockOut($saleItem);
                 }
+
+                $order->qty = $lineItems->sum('quantity');
+                $order->warehouse_id = $saleItem->warehouse_id ?? null;
+                $order->save();
 
                 if ($isAuthenticatedCustomer && $pricing['coupon_code'] && $pricing['coupon_setup_id']) {
                     DiscountHistory::query()->create([
@@ -710,12 +718,6 @@ class CustomerOrderService
 
         if (!$isGatewayCheckout && $createdOrder->group_purchase_id) {
             app(GroupPurchaseService::class)->broadcastGroupUpdate((string) $createdOrder->group_purchase_id, 'purchase');
-        }
-
-        if (! $isGatewayCheckout) {
-            app(CompanySmsService::class)->sendOrderConfirmation(
-                $createdOrder->fresh(['company', 'shippingAddress', 'user']) ?? $createdOrder
-            );
         }
 
         if ($isGatewayCheckout && $gateway) {
@@ -769,9 +771,14 @@ class CustomerOrderService
                 return ['status' => true, 'message' => 'Already processed'];
             }
 
+            if (in_array($lockedOrder->order_status, ['cancelled', 'returned'], true)) {
+                DB::rollBack();
+                return ['status' => false, 'message' => 'This order is no longer payable'];
+            }
+
             $lockedOrder->payment_status = 'paid';
             if ((string) $lockedOrder->order_status === 'pending') {
-                $lockedOrder->order_status = 'processing';
+                $lockedOrder->order_status = 'confirmed';
             }
             $lockedOrder->save();
 
@@ -782,10 +789,6 @@ class CustomerOrderService
             }
 
             DB::commit();
-
-            app(CompanySmsService::class)->sendOrderConfirmation(
-                $lockedOrder->fresh(['company', 'shippingAddress', 'user']) ?? $lockedOrder
-            );
 
             if ($lockedOrder->group_purchase_id) {
                 app(GroupPurchaseService::class)->broadcastGroupUpdate((string) $lockedOrder->group_purchase_id, 'purchase');
@@ -845,13 +848,19 @@ class CustomerOrderService
 
             app(CommissionSubscriptionService::class)->voidChargesForOrder($lockedOrder->id);
 
+            app(\App\Services\EcommerceSaleService::class)->voidSale($lockedOrder);
+
+            $lockedOrder->cancelled_by = 'customer';
+            $lockedOrder->order_status = 'cancelled';
+            $lockedOrder->payment_status = 'failed';
+            $lockedOrder->save();
             CustomerOrderItem::query()
                 ->where('order_id', $lockedOrder->id)
-                ->delete();
+                ->update(['deleted_at' => now(), 'is_deleted' => true]);
 
             CustomerOrder::query()
                 ->where('id', $lockedOrder->id)
-                ->delete();
+                ->update(['deleted_at' => now(), 'is_deleted' => true]);
 
             if ($groupPurchaseId) {
                 $this->refreshGroupPurchaseAfterOrder($groupPurchaseId);
@@ -946,7 +955,7 @@ class CustomerOrderService
             $order = CustomerOrder::query()
                 ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
                 ->where('id', $orderId)
-                ->where('user_id', (string) Auth::id())
+                ->where('customer_id', (string) Auth::id())
                 ->with(['items', 'shippingAddress', 'company'])
                 ->first();
 
@@ -1006,7 +1015,7 @@ class CustomerOrderService
         $order = CustomerOrder::query()
             ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
             ->where('id', $orderId)
-            ->where('user_id', (string) Auth::id())
+            ->where('customer_id', (string) Auth::id())
             ->with('items')
             ->first();
 
@@ -1076,7 +1085,7 @@ class CustomerOrderService
         $order = CustomerOrder::query()
             ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
             ->where('id', $orderId)
-            ->where('user_id', (string) Auth::id())
+            ->where('customer_id', (string) Auth::id())
             ->with(['items.product.returnSetup', 'items.returnRequest'])
             ->first();
 
@@ -1158,6 +1167,9 @@ class CustomerOrderService
                 ->first();
 
             if ($selectedAddress) {
+                // Persist the submitted checkout email even for an older saved address.
+                $selectedAddress->email = $normalizedShipping['email'];
+                $selectedAddress->save();
                 $this->markShippingAddressAsDefault($normalizedUserId, $selectedAddress);
 
                 return $selectedAddress->fresh();
@@ -1619,7 +1631,7 @@ class CustomerOrderService
 
         $existingOrder = CustomerOrder::query()
             ->where('group_purchase_id', $groupPurchase->id)
-            ->where('user_id', $userId)
+            ->where('customer_id', $userId)
             ->where('order_status', '!=', 'cancelled')
             ->exists();
 
@@ -1882,6 +1894,7 @@ class CustomerOrderService
     {
         $remaining = $quantity;
         $normalizedCombination = $this->normalizeCombination((array) ($combination ?? []));
+        $allocations = [];
         $lastAllocation = [
             'inventory_id' => null,
             'inventory_item_id' => null,
@@ -1925,34 +1938,18 @@ class CustomerOrderService
 
             $deductQty = min($available, $remaining);
 
-            // Keep the stock check in the UPDATE itself. The row lock handles
-            // normal transactional databases, while this condition also makes
-            // the decrement fail safely if another checkout changed the row.
-            $updated = InventoryItem::query()
-                ->withoutGlobalScope('company')
-                ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
-                ->whereKey($inventoryItem->id)
-                ->where('quantity', '>=', $deductQty)
-                ->decrement('quantity', $deductQty);
-
-            if ($updated !== 1) {
-                continue;
-            }
-
-            $inventory = Inventory::query()
-                ->withoutGlobalScope('company')
-                ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
-                ->lockForUpdate()
-                ->find($inventoryItem->inventory_id);
-
-            if ($inventory) {
-                $inventory->quantity = round(max(((float) $inventory->quantity) - $deductQty, 0), 2);
-                $inventory->save();
-            }
-
             if ($hasOnlineChannelRows) {
-                $this->deductOnlineChannelQuantity($inventoryItem->id, $deductQty);
+                $onlineAvailable = (float) InventorySalesChannel::query()
+                    ->where('inventory_id', $inventoryItem->id)
+                    ->where('channel_code', SalesChannel::OnlineStore->value)->sum('quantity');
+                $deductQty = min($deductQty, $onlineAvailable);
+                if ($deductQty <= 0) {
+                    continue;
+                }
             }
+            $allocations[] = app(\App\Services\SaleStockService::class)->consume(
+                $inventoryItem, $deductQty, $hasOnlineChannelRows ? SalesChannel::OnlineStore->value : null
+            );
 
             $remaining -= $deductQty;
             $lastAllocation = [
@@ -1965,43 +1962,7 @@ class CustomerOrderService
             throw new \RuntimeException('Inventory changed while placing the order. Please review your cart and try again.');
         }
 
-        return $lastAllocation;
-    }
-
-    private function deductOnlineChannelQuantity(int|string $inventoryItemId, float $quantity): void
-    {
-        $remaining = $quantity;
-
-        $channels = InventorySalesChannel::query()
-            ->where('inventory_id', $inventoryItemId)
-            ->where('channel_code', SalesChannel::OnlineStore->value)
-            ->where('quantity', '>', 0)
-            ->orderBy('created_at')
-            ->lockForUpdate()
-            ->get();
-
-        foreach ($channels as $channel) {
-            if ($remaining <= 0) {
-                break;
-            }
-
-            $available = (float) $channel->quantity;
-            $deductQty = min($available, $remaining);
-            $updated = InventorySalesChannel::query()
-                ->whereKey($channel->id)
-                ->where('quantity', '>=', $deductQty)
-                ->decrement('quantity', $deductQty);
-
-            if ($updated !== 1) {
-                continue;
-            }
-
-            $remaining -= $deductQty;
-        }
-
-        if ($remaining > 0) {
-            throw new \RuntimeException('Online stock changed while placing the order. Please review your cart and try again.');
-        }
+        return [...$lastAllocation, 'allocations' => $allocations];
     }
 
     private function hasOnlineChannelRows(string $productId, array $combination = []): bool
@@ -2055,58 +2016,8 @@ class CustomerOrderService
     private function restoreInventoryFromOrder(CustomerOrder $order): void
     {
         foreach ($order->items as $item) {
-            if ($item->inventory_item_id) {
-                $inventoryItem = InventoryItem::query()
-                    ->withoutGlobalScope('company')
-                    ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
-                    ->lockForUpdate()
-                    ->find($item->inventory_item_id);
-
-                if ($inventoryItem) {
-                    $inventoryItem->quantity = round((float) $inventoryItem->quantity + (float) $item->quantity, 2);
-                    $inventoryItem->save();
-                }
-            }
-
-            if ($item->inventory_id) {
-                $inventory = Inventory::query()
-                    ->withoutGlobalScope('company')
-                    ->tap(fn ($query) => EcommerceCompanyContext::applyScope($query))
-                    ->lockForUpdate()
-                    ->find($item->inventory_id);
-
-                if ($inventory) {
-                    $inventory->quantity = round((float) $inventory->quantity + (float) $item->quantity, 2);
-                    $inventory->save();
-                }
-            }
-
-            if (Schema::hasTable('sales_channels') && $item->inventory_item_id) {
-                $this->restoreOnlineChannelQuantity($item->inventory_item_id, (float) $item->quantity);
-            }
+            app(\App\Services\EcommerceSaleService::class)->restoreStock($item);
         }
-    }
-
-    private function restoreOnlineChannelQuantity(int|string $inventoryItemId, float $quantity): void
-    {
-        $channel = InventorySalesChannel::query()
-            ->where('inventory_id', $inventoryItemId)
-            ->where('channel_code', SalesChannel::OnlineStore->value)
-            ->lockForUpdate()
-            ->first();
-
-        if ($channel) {
-            $channel->quantity = round((float) $channel->quantity + $quantity, 2);
-            $channel->save();
-            return;
-        }
-
-        InventorySalesChannel::query()->create([
-            'id' => (string) Str::uuid(),
-            'inventory_id' => (string) $inventoryItemId,
-            'channel_code' => SalesChannel::OnlineStore->value,
-            'quantity' => round($quantity, 2),
-        ]);
     }
 
     private function resolveCheckoutGateway(array $payload): ?Gateway
@@ -2361,7 +2272,10 @@ class CustomerOrderService
             'id' => (string) $order->id,
             'order_id' => (string) $order->order_no,
             'status' => $status,
-            'status_label' => $this->formatStatusLabel($status),
+            'status_label' => $status === 'cancelled' && $order->cancelled_by
+                ? 'Cancelled by '.ucfirst($order->cancelled_by) : $this->formatStatusLabel($status),
+            'cancelled_by' => $order->cancelled_by,
+            'call_confirmation_status' => (string) ($order->call_confirmation_status ?? 'pending'),
             'payment_method' => (string) $order->payment_method,
             'payment_status' => (string) $order->payment_status,
             'date' => optional($order->placed_at ?? $order->created_at)?->format('M j, Y'),
@@ -2454,6 +2368,7 @@ class CustomerOrderService
     {
         return match ($status) {
             'pending' => 'Pending',
+            'confirmed' => 'Confirmed',
             'processing' => 'Processing',
             'shipped' => 'Shipped',
             'delivered' => 'Delivered',
@@ -2465,27 +2380,21 @@ class CustomerOrderService
 
     private function trackingSteps(string $status): array
     {
-        $statusOrder = [
-            'pending' => 1,
-            'processing' => 2,
-            'shipped' => 3,
-            'delivered' => 4,
-            'returned' => 5,
-            'cancelled' => 0,
-        ];
-
-        $currentStep = $statusOrder[$status] ?? 2;
+        $statusOrder = ['pending' => 1, 'confirmed' => 2, 'processing' => 3,
+            'shipped' => 4, 'delivered' => 5, 'returned' => 5, 'cancelled' => 0];
+        $currentStep = $statusOrder[$status] ?? 1;
 
         return collect([
-            ['id' => 1, 'label' => 'Order Placed'],
-            ['id' => 2, 'label' => 'Processing'],
-            ['id' => 3, 'label' => 'Shipped'],
-            ['id' => 4, 'label' => 'Delivered'],
+            ['id' => 1, 'label' => 'Pending'],
+            ['id' => 2, 'label' => 'Confirmed'],
+            ['id' => 3, 'label' => 'Processing'],
+            ['id' => 4, 'label' => 'Shipped'],
+            ['id' => 5, 'label' => 'Delivered'],
         ])->map(function (array $step) use ($currentStep, $status) {
             return [
                 ...$step,
                 'completed' => $status !== 'cancelled' && $step['id'] <= $currentStep,
-                'current' => $status !== 'cancelled' && $step['id'] === $currentStep,
+                'current' => ! in_array($status, ['cancelled', 'returned'], true) && $step['id'] === $currentStep,
             ];
         })->values()->all();
     }
@@ -2508,6 +2417,7 @@ class CustomerOrderService
     {
         return match ($status) {
             'pending' => 'Your order has been received and is waiting for seller confirmation.',
+            'confirmed' => 'The seller has confirmed your order.',
             'processing' => 'The seller is preparing your order for shipment.',
             'shipped' => 'Your package is on the way. Tracking progress will update after the next scan.',
             'delivered' => 'This order has been delivered successfully.',

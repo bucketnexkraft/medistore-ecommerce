@@ -8,7 +8,7 @@ import { getCompanyOrder, getCompanyOrders, updateCompanyOrderStatus } from "../
 import PrintableDeliveryPacket from "../../components/printable-orders/PrintableDeliveryPacket";
 import { hasPermission } from "../../utils/permissions";
 
-const ORDER_STATUS_OPTIONS = ["pending", "processing", "shipped", "delivered", "cancelled", "returned"];
+const ORDER_STATUS_OPTIONS = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled", "returned"];
 const PAYMENT_STATUS_OPTIONS = ["pending", "paid", "failed", "refunded"];
 
 const formatCurrency = (value) => {
@@ -53,7 +53,9 @@ export default function CustomerOrders() {
   const [savingStatus, setSavingStatus] = useState(false);
   const [packetOpen, setPacketOpen] = useState(false);
   const [statusForm, setStatusForm] = useState({
-    order_status: "processing",
+    order_status: "pending",
+    call_confirmation_status: "pending",
+    cancelled_by: "admin",
     payment_status: "pending",
   });
 
@@ -111,7 +113,9 @@ export default function CustomerOrders() {
       const result = await getCompanyOrder(accessToken, orderId);
       setSelectedOrder(result.data || null);
       setStatusForm({
-        order_status: result.data?.order_status || "processing",
+        order_status: result.data?.order_status || "pending",
+        call_confirmation_status: result.data?.call_confirmation_status || "pending",
+        cancelled_by: result.data?.cancelled_by || "admin",
         payment_status: PAYMENT_STATUS_OPTIONS.includes(result.data?.payment_status)
           ? result.data.payment_status
           : "pending",
@@ -175,7 +179,10 @@ export default function CustomerOrders() {
     setSavingStatus(true);
 
     try {
-      const result = await updateCompanyOrderStatus(accessToken, selectedOrder.id, statusForm);
+      const payload = { order_status: statusForm.order_status, payment_status: statusForm.payment_status };
+      if (getPaymentChannelLabel(selectedOrder) === "COD") payload.call_confirmation_status = statusForm.call_confirmation_status;
+      if (statusForm.order_status === "cancelled") payload.cancelled_by = statusForm.cancelled_by;
+      const result = await updateCompanyOrderStatus(accessToken, selectedOrder.id, payload);
       setSelectedOrder(result.data || null);
       setOrdersState((current) => ({
         ...current,
@@ -185,6 +192,8 @@ export default function CustomerOrders() {
                 ...order,
                 order_status: result.data?.order_status,
                 payment_status: result.data?.payment_status,
+                call_confirmation_status: result.data?.call_confirmation_status,
+                cancelled_by: result.data?.cancelled_by,
               }
             : order
         ),
@@ -194,8 +203,10 @@ export default function CustomerOrders() {
         className: "alert alert-success",
       });
     } catch (error) {
+      const errors = error?.response?.data?.errors;
+      const validationMessage = Array.isArray(errors) ? errors[0] : Object.values(errors || {}).flat()[0];
       toast.error(
-        error?.response?.data?.errors?.[0] ||
+        validationMessage ||
           error?.response?.data?.message ||
           error.message ||
           "Failed to update order",
@@ -341,7 +352,7 @@ export default function CustomerOrders() {
                               {order.group_purchase ? "Group" : "Regular"}
                             </span>
                           </td>
-                          <td>{titleize(order.order_status)}</td>
+                          <td><div>{titleize(order.order_status)}{order.order_status === "cancelled" && order.cancelled_by ? " by " + titleize(order.cancelled_by) : ""}</div>{getPaymentChannelLabel(order) === "COD" ? <div className={order.call_confirmation_status === "confirmed" ? "mt-1 text-xs text-emerald-700" : "mt-1 text-xs text-amber-700"}>Call: {titleize(order.call_confirmation_status || "pending")}</div> : null}</td>
                           <td>
                             <div className="space-y-1">
                               <div className="font-medium text-slate-900">{getPaymentChannelLabel(order)}</div>
@@ -578,28 +589,42 @@ export default function CustomerOrders() {
               <div className="rounded-xl border border-slate-200 p-4">
                 <p className="text-xs uppercase tracking-wide text-slate-500">Update Status</p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <select
-                    className="select select-bordered"
-                    value={statusForm.order_status}
-                    onChange={(event) => setStatusForm((prev) => ({ ...prev, order_status: event.target.value }))}
-                  >
-                    {ORDER_STATUS_OPTIONS.map((status) => (
-                      <option key={status} value={status}>
-                        {titleize(status)}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="select select-bordered"
-                    value={statusForm.payment_status}
-                    onChange={(event) => setStatusForm((prev) => ({ ...prev, payment_status: event.target.value }))}
-                  >
-                    {PAYMENT_STATUS_OPTIONS.map((status) => (
-                      <option key={status} value={status}>
-                        {titleize(status)}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+                    Order Status
+                    <select className="select select-bordered w-full" value={statusForm.order_status}
+                      onChange={(event) => setStatusForm((prev) => ({ ...prev, order_status: event.target.value }))}>
+                      {ORDER_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{titleize(status)}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+                    Payment Status
+                    <select className="select select-bordered w-full" value={statusForm.payment_status}
+                      onChange={(event) => setStatusForm((prev) => ({ ...prev, payment_status: event.target.value }))}>
+                      {PAYMENT_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{titleize(status)}</option>)}
+                    </select>
+                  </label>
+                  {getPaymentChannelLabel(selectedOrder) === "COD" ? (
+                    <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+                      Call Confirmation
+                      <select className="select select-bordered w-full" value={statusForm.call_confirmation_status}
+                        onChange={(event) => setStatusForm((prev) => ({ ...prev, call_confirmation_status: event.target.value }))}>
+                        <option value="pending">Pending — Not confirmed by phone</option>
+                        <option value="confirmed">Confirmed — Admin called customer</option>
+                      </select>
+                      {selectedOrder.call_confirmed_at ? <span className="text-xs text-emerald-700">Confirmed: {formatDateTime(selectedOrder.call_confirmed_at)}</span> : null}
+                    </label>
+                  ) : null}
+                  {statusForm.order_status === "cancelled" ? (
+                    <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+                      Cancelled By
+                      <select className="select select-bordered w-full" value={statusForm.cancelled_by}
+                        disabled={selectedOrder.order_status === "cancelled"}
+                        onChange={(event) => setStatusForm((prev) => ({ ...prev, cancelled_by: event.target.value }))}>
+                        <option value="admin">Admin</option>
+                        <option value="customer">Customer</option>
+                      </select>
+                    </label>
+                  ) : null}
                 </div>
                 <button
                   className="btn btn-primary mt-4"

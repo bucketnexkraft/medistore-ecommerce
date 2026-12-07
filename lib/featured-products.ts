@@ -35,7 +35,7 @@ export async function fetchFeaturedProductsServer(host: string | null, demoOnly 
 			? "/landing/sections/featured-products?is_demo=1"
 			: "/landing/sections/featured-products";
 		const response = await serverApiFetch(path, host, {
-			next: { revalidate: 120 },
+			...(demoOnly ? { cache: "no-store" as const } : { next: { revalidate: 120 } }),
 		});
 
 		if (!response.ok) {

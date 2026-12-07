@@ -174,6 +174,8 @@ class BackofficeCompanyService
                 ...$this->resolveBusinessSelection($data),
                 'slug' => Str::slug((string) $this->normalizeTextValue($data['name'])),
                 'currency_id' => $defaultCurrencyId,
+                'allow_guest_checkout' => true,
+                'stock_tracking_enabled' => false,
             ]);
             $company->company_id = $this->generateCompanyId();
 

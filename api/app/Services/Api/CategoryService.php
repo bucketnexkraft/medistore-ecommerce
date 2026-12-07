@@ -21,8 +21,17 @@ class CategoryService
     {
         $resolvedCompanyId = is_string($companyId) && trim($companyId) !== '' ? trim($companyId) : 'global';
 
-        Cache::forget(sprintf('storefront:%s:%s', 'landing-mega-categories', $resolvedCompanyId));
-        Cache::forget(sprintf('storefront:%s:%s', 'landing-categories', $resolvedCompanyId));
+        foreach (['landing-mega-categories', 'landing-categories'] as $cacheName) {
+            // Keep clearing the legacy key as well as the versioned keys so
+            // responses created before the storefront cache version change
+            // cannot hide a newly-created category.
+            Cache::forget(sprintf('storefront:%s:%s', $cacheName, $resolvedCompanyId));
+
+            foreach (['live', 'demo'] as $mode) {
+                Cache::forget(sprintf('storefront:%s:v2:%s:%s', $cacheName, $mode, $resolvedCompanyId));
+                Cache::forget(sprintf('storefront:%s:v3:%s:%s', $cacheName, $mode, $resolvedCompanyId));
+            }
+        }
     }
 
     public function list(Request $request): array

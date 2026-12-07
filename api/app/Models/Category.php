@@ -28,6 +28,7 @@ class Category extends Model
         'is_show_in_category_header',
         'image',
         'is_demo',
+        'e_category_id',
     ];
 
     protected static function boot()
@@ -80,6 +81,11 @@ class Category extends Model
         return $this->belongsTo(Company::class, 'company_id', 'company_id');
     }
 
+    public function eCategory()
+    {
+        return $this->belongsTo(ECategory::class, 'e_category_id');
+    }
+
     public function products()
     {
         return $this->hasMany(Product::class, 'category_id', 'id');
@@ -103,3 +109,4 @@ class Category extends Model
             ->value('value') ?? $this->$field;
     }
 }
+

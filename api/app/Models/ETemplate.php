@@ -94,4 +94,6 @@ class ETemplate extends Model
     {
         return $this->hasMany(ETemplateAction::class, 'template_id')->orderBy('created_at');
     }
+
 }
+

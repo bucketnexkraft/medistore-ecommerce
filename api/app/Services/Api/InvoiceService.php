@@ -41,6 +41,16 @@ use Milon\Barcode\DNS1D;
 
 class InvoiceService
 {
+    private function assertPosManagedInvoices(array $ids): void
+    {
+        $ids = array_values(array_filter($ids));
+        if ($ids !== [] && Invoice::query()->whereIn('id', $ids)->where('source', 'ecommerce')->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'invoice' => 'Manage this ecommerce sale from Orders so payment, shipping and stock stay synchronized.',
+            ]);
+        }
+    }
+
     private function currentCompanyId(): ?string
     {
         return Auth::user()?->company_id ? (string) Auth::user()->company_id : null;
@@ -198,6 +208,10 @@ class InvoiceService
         $sortOrder = $request->input('sortOrder', 'desc'); // Default to descending
 
         $query = Invoice::with('items.product', 'items.bundle', 'supplier', 'customer', 'paymentSchedules', 'invoiceHistory');
+        $query->where(fn ($q) => $q->where('source', '!=', 'ecommerce')->orWhere('type', '!=', 'draft'));
+        if (in_array($request->input('source'), ['pos', 'ecommerce'], true)) {
+            $query->where('source', $request->input('source'));
+        }
 
         // Apply filters
         if (!empty($filterText)) {
@@ -253,6 +267,9 @@ class InvoiceService
             return [
                 'id' => $invoice->id,
                 'type' => $invoice->type,
+                'source' => $invoice->source,
+                'order_status' => $invoice->order_status,
+                'shipping_amount' => $invoice->shipping_amount,
                 'company_id' => $invoice->company_id ?? null,
                 'user_id' => $invoice->user_id,
                 'warehouse_id' => $invoice->warehouse_id,
@@ -315,6 +332,10 @@ class InvoiceService
         }
 
         $fullQuery = Invoice::query(); // Clone the same filters but without pagination
+        $fullQuery->where(fn ($q) => $q->where('source', '!=', 'ecommerce')->orWhere('type', '!=', 'draft'));
+        if (in_array($request->input('source'), ['pos', 'ecommerce'], true)) {
+            $fullQuery->where('source', $request->input('source'));
+        }
 
         // Re-apply all the same filters to fullQuery
         if (!empty($filterText)) {
@@ -513,6 +534,7 @@ class InvoiceService
         $canViewAnyDrafts = Helper::hasRight('invoice.sale.draft.finalize.any', $authUser->role);
 
         $draftQuery = Invoice::with(['items.product', 'customer'])
+            ->where('source', 'pos')
             ->where('type', 'draft');
 
         if (!$canViewAnyDrafts) {
@@ -567,6 +589,7 @@ class InvoiceService
 
     public function store(Request $request, ProductBundleService $productBundleService, ?string $channelCode = null)
     {
+        $this->assertPosManagedInvoices([$request->input('original_invoice_id'), $request->input('draft_id')]);
         $settings = PosSetting::where('key', 'payment_methods')->first();
         $paymentMethods = $this->normalizePaymentMethods($settings?->value);
         $validator = Validator::make($request->all(), [
@@ -1707,56 +1730,24 @@ class InvoiceService
                     $invoiceHistory->total = $itemTotal;
                     $invoiceHistory->save();
 
-                    // Decrease quantity from existing inventory
-                    $existingInventory = Inventory::query()->lockForUpdate()->find($item['inventory_id']);
-                    $channelAllocation = null;
-
-                    if ($channelCode) {
-                        $channelAllocation = InventorySalesChannel::query()
-                            ->where('inventory_id', (string) $inventoryItem->id)
-                            ->where('channel_code', $channelCode)
-                            ->lockForUpdate()
-                            ->first();
-
-                        if (!$channelAllocation || (float) $channelAllocation->quantity < (float) $item['qty']) {
-                            throw new \Exception("Insufficient {$channelCode} channel stock for product ID: {$item['product_id']}");
-                        }
-                    }
-
-                    if ($existingInventory && $existingInventory->quantity >= $item['qty']) {
-                        $inventoryBefore = (float) $existingInventory->quantity;
-                        $existingInventory->quantity -= $item['qty'];
-                        $existingInventory->save();
-
-                        $inventoryItem->quantity -= $item['qty'];
-                        $inventoryItem->save();
-
-                        if ($channelAllocation) {
-                            $channelAllocation->quantity = round((float) $channelAllocation->quantity - (float) $item['qty'], 2);
-                            $channelAllocation->save();
-                        }
-
-                        $inventoryItem->barcodes()->where('barcode', $item['barcode'])->update([
-                            'used' => 1
-                        ]);
-
-                        app(StockMovementService::class)->record([
-                            'company_id' => $this->currentCompanyId(),
-                            'product_id' => $item['product_id'],
-                            'inventory_id' => $existingInventory->id,
-                            'inventory_item_id' => $inventoryItem->id,
-                            'warehouse_id' => $invoiceItem->warehouse_id,
-                            'type' => StockMovementService::TYPE_SOLD,
-                            'quantity_change' => -1 * (float) $item['qty'],
-                            'quantity_before' => $inventoryBefore,
-                            'quantity_after' => (float) $existingInventory->quantity,
-                            'reference_type' => StockMovementService::REF_INVOICE_ITEM,
-                            'reference_id' => $invoiceItem->id,
-                            'note' => 'Stock sold',
-                        ]);
-                    } else {
-                        throw new \Exception("Insufficient inventory for product ID: {$item['product_id']}");
-                    }
+                    $allocation = app(\App\Services\SaleStockService::class)->consume(
+                        $inventoryItem, (float) $item['qty'], $channelCode ?: null
+                    );
+                    $inventoryItem->barcodes()->where('barcode', $item['barcode'] ?? null)->update(['used' => 1]);
+                    app(StockMovementService::class)->record([
+                        'company_id' => $this->currentCompanyId(),
+                        'product_id' => $item['product_id'],
+                        'inventory_id' => $allocation['inventory_id'],
+                        'inventory_item_id' => $inventoryItem->id,
+                        'warehouse_id' => $invoiceItem->warehouse_id,
+                        'type' => StockMovementService::TYPE_SOLD,
+                        'quantity_change' => -1 * (float) $item['qty'],
+                        'quantity_before' => $allocation['quantity_before'],
+                        'quantity_after' => $allocation['quantity_after'],
+                        'reference_type' => StockMovementService::REF_INVOICE_ITEM,
+                        'reference_id' => $invoiceItem->id,
+                        'note' => 'Stock sold',
+                    ]);
                 }
 
                 $totalQty += $item['qty'];
@@ -2050,6 +2041,7 @@ class InvoiceService
 
     public function dailyMonthlySalesReport(Request $request)
     {
+        $this->assertPosManagedInvoices([$request->input('original_invoice_id')]);
         $settings = PosSetting::where('key', 'payment_methods')->first();
         $paymentMethods = $this->normalizePaymentMethods($settings?->value);
         $validator = Validator::make($request->all(), [
@@ -2854,6 +2846,7 @@ class InvoiceService
 
     public function payInvoiceDue(Request $request, $id)
     {
+        $this->assertPosManagedInvoices([$id]);
         $settings = PosSetting::where('key', 'payment_methods')->first();
         $paymentMethods = $this->normalizePaymentMethods($settings?->value);
 
@@ -2965,6 +2958,7 @@ class InvoiceService
 
     public function invoiceItemReturn(Request $request)
     {
+        $this->assertPosManagedInvoices([$request->input('invoice_id')]);
         $validator = Validator::make($request->all(), [
             'invoice_id' => 'required|exists:invoices,id',
             'product_id' => 'required|exists:product,id',
@@ -3089,6 +3083,7 @@ class InvoiceService
 
     public function update(Request $request, $id)
     {
+        $this->assertPosManagedInvoices([$id]);
         $invoice = Invoice::findOrFail($id);
 
         $validator = Validator::make($request->all(), [
@@ -3242,6 +3237,7 @@ class InvoiceService
 
     public function returnPreview(Request $request, string $invoiceId)
     {
+        $this->assertPosManagedInvoices([$invoiceId]);
         try {
             $invoice = Invoice::with(['items.product', 'customer'])
                 ->where('id', $invoiceId)
@@ -3343,6 +3339,7 @@ class InvoiceService
 
     public function returnStore(Request $request, string $invoiceId)
     {
+        $this->assertPosManagedInvoices([$invoiceId]);
         $validator = Validator::make($request->all(), [
             'items' => 'required|array|min:1',
             'items.*.invoice_item_id' => 'required|integer|exists:invoice_items,id',
@@ -4170,6 +4167,7 @@ class InvoiceService
 
     public function delete(Request $request, $id = null)
     {
+        $this->assertPosManagedInvoices($id ? [$id] : (array) $request->input('ids', []));
         $allowInvoiceDelete = PermissionUtils::isFeatureAccessible(
             Auth::user()?->company_id,
             FeaturePreference::ALLOW_INVOICE_DELETE->value

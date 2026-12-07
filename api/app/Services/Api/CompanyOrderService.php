@@ -12,7 +12,6 @@ use App\Models\OrderReturnRequest;
 use App\Models\SalesChannel;
 use App\Models\User;
 use App\Models\UserShipping;
-use App\Services\CompanySmsService;
 use App\Services\Api\CommissionSubscriptionService;
 use Carbon\Carbon;
 use Milon\Barcode\Facades\DNS2DFacade as DNS2D;
@@ -53,7 +52,7 @@ class CompanyOrderService
             'courier_partner' => 'required|string|max:60',
             'payment_method' => 'required|string|in:cod,gateway',
             'payment_status' => 'nullable|string|in:pending,paid,failed,refunded',
-            'order_status' => 'nullable|string|in:pending,processing,shipped,delivered,cancelled,returned',
+            'order_status' => 'nullable|string|in:pending,confirmed,processing,shipped,delivered,cancelled,returned',
             'amount' => 'required|numeric|min:0',
             'shipping_fee' => 'nullable|numeric|min:0',
             'discount' => 'nullable|numeric|min:0',
@@ -238,7 +237,7 @@ class CompanyOrderService
                         'EXISTS (
                             SELECT 1
                             FROM `user`
-                            WHERE `orders`.`user_id` COLLATE utf8mb4_unicode_ci = `user`.`id` COLLATE utf8mb4_unicode_ci
+                            WHERE `invoices`.`customer_id` COLLATE utf8mb4_unicode_ci = `user`.`id` COLLATE utf8mb4_unicode_ci
                               AND (`first_name` LIKE ? OR `last_name` LIKE ? OR `email` LIKE ? OR `phone` LIKE ?)
                         )',
                         array_fill(0, 4, '%' . $search . '%')
@@ -246,8 +245,8 @@ class CompanyOrderService
                     ->orWhereRaw(
                         'EXISTS (
                             SELECT 1
-                            FROM `order_items`
-                            WHERE `orders`.`id` COLLATE utf8mb4_unicode_ci = `order_items`.`order_id` COLLATE utf8mb4_unicode_ci
+                            FROM `invoice_items`
+                            WHERE `invoices`.`id` COLLATE utf8mb4_unicode_ci = `invoice_items`.`order_id` COLLATE utf8mb4_unicode_ci
                               AND (`product_name` LIKE ? OR `product_slug` LIKE ?)
                         )',
                         ['%' . $search . '%', '%' . $search . '%']
@@ -260,7 +259,7 @@ class CompanyOrderService
         }
 
         if ($paymentStatus !== '' && $paymentStatus !== 'all') {
-            $query->where('payment_status', $paymentStatus);
+            $query->where('order_payment_status', $paymentStatus);
         }
 
         if ($type === 'group') {
@@ -269,7 +268,7 @@ class CompanyOrderService
             $query->whereNull('group_purchase_id');
         }
 
-        $query->orderBy($sortField, $sortOrder)->orderByDesc('created_at');
+        $query->orderBy($sortField === 'payment_status' ? 'order_payment_status' : $sortField, $sortOrder)->orderByDesc('created_at');
 
         /** @var LengthAwarePaginator $orders */
         $orders = $query->paginate($perPage, ['*'], 'page', $page);
@@ -297,7 +296,7 @@ class CompanyOrderService
                 'summary' => [
                     'total_orders' => (clone $statsQuery)->count(),
                     'group_orders' => (clone $statsQuery)->whereNotNull('group_purchase_id')->count(),
-                    'pending_orders' => (clone $statsQuery)->whereIn('order_status', ['pending', 'processing'])->count(),
+                    'pending_orders' => (clone $statsQuery)->whereIn('order_status', ['pending', 'confirmed', 'processing'])->count(),
                     'delivered_orders' => (clone $statsQuery)->where('order_status', 'delivered')->count(),
                 ],
             ],
@@ -470,8 +469,10 @@ class CompanyOrderService
         }
 
         $validator = Validator::make($request->all(), [
-            'order_status' => 'required|string|in:pending,processing,shipped,delivered,cancelled,returned',
+            'order_status' => 'required|string|in:pending,confirmed,processing,shipped,delivered,cancelled,returned',
             'payment_status' => 'nullable|string|in:pending,paid,failed,refunded',
+            'call_confirmation_status' => 'nullable|string|in:pending,confirmed',
+            'cancelled_by' => 'nullable|string|in:admin,customer',
         ]);
 
         if ($validator->fails()) {
@@ -482,21 +483,67 @@ class CompanyOrderService
         }
 
         $payload = $validator->validated();
-        $previousStatus = (string) $order->order_status;
-        $order->order_status = $payload['order_status'];
-
-        if (array_key_exists('payment_status', $payload) && $payload['payment_status'] !== null) {
-            $order->payment_status = $payload['payment_status'];
-        }
-
-        $order->save();
-
-        if (in_array((string) $order->order_status, ['cancelled', 'returned'], true)) {
-            app(CommissionSubscriptionService::class)->voidChargesForOrder(
-                (string) $order->id,
-                'Order status changed to ' . (string) $order->order_status . '.'
-            );
-        }
+        $order = DB::transaction(function () use ($order, $payload) {
+            $order = CustomerOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $nextPayment = $payload['payment_status'] ?? $order->payment_status;
+            if (($nextPayment === 'refunded' && $order->payment_status !== 'refunded')
+                || ($order->payment_status === 'paid' && $nextPayment !== 'paid')
+                || ($payload['order_status'] === 'cancelled' && $nextPayment === 'paid')
+                || (in_array($order->order_status, ['cancelled', 'returned'], true) && $nextPayment !== $order->payment_status)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'payment_status' => 'Use the return workflow to reverse a payment.',
+                ]);
+            }
+            if (in_array($order->order_status, ['cancelled', 'returned'], true)
+                && $payload['order_status'] !== $order->order_status) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'order_status' => 'Cancelled or returned orders cannot be reopened.',
+                ]);
+            }
+            if ($payload['order_status'] === 'returned' && $order->order_status !== 'returned') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'order_status' => 'Approve the item return requests to return this order.',
+                ]);
+            }
+            if ($payload['order_status'] === 'cancelled' && $order->order_status !== 'cancelled') {
+                if ($order->payment_status === 'paid') {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'order_status' => 'Use the return workflow for paid orders.',
+                    ]);
+                }
+                foreach ($order->items as $item) {
+                    app(\App\Services\EcommerceSaleService::class)->restoreStock($item);
+                }
+                app(\App\Services\EcommerceSaleService::class)->voidSale($order);
+            }
+            if ($payload['order_status'] === 'cancelled' && $order->order_status !== 'cancelled') {
+                $order->cancelled_by = $payload['cancelled_by'] ?? 'admin';
+            }
+            if (isset($payload['call_confirmation_status'])) {
+                if (strtolower((string) $order->payment_method) !== 'cod') {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'call_confirmation_status' => 'Call confirmation is only available for COD orders.',
+                    ]);
+                }
+                if ($payload['call_confirmation_status'] !== $order->call_confirmation_status) {
+                    $confirmed = $payload['call_confirmation_status'] === 'confirmed';
+                    $order->call_confirmation_status = $payload['call_confirmation_status'];
+                    $order->call_confirmed_at = $confirmed ? now() : null;
+                    $order->call_confirmed_by = $confirmed ? Auth::id() : null;
+                }
+            }
+            $order->order_status = $payload['order_status'];
+            if (isset($payload['payment_status'])) {
+                $order->payment_status = $payload['payment_status'];
+            }
+            $order->save();
+            if (in_array($order->order_status, ['cancelled', 'returned'], true)) {
+                app(CommissionSubscriptionService::class)->voidChargesForOrder(
+                    (string) $order->id, 'Order status changed to '.$order->order_status.'.'
+                );
+            }
+            return $order;
+        });
 
         $order->loadMissing([
             'user:id,first_name,last_name,email,phone',
@@ -505,16 +552,6 @@ class CompanyOrderService
             'company',
             'groupPurchase.product:id,name,slug,featured_image,thumbnail',
         ]);
-
-        if ($previousStatus !== (string) $order->order_status) {
-            $smsService = app(CompanySmsService::class);
-
-            if ((string) $order->order_status === 'shipped') {
-                $smsService->sendOrderShipped($order);
-            } elseif ((string) $order->order_status === 'delivered') {
-                $smsService->sendOrderDelivered($order);
-            }
-        }
 
         return response()->json([
             'status' => 1,
@@ -743,6 +780,9 @@ class CompanyOrderService
             if (! $lockedReturnRequest) {
                 return ['error' => 'Return request no longer exists.'];
             }
+            if ($lockedReturnRequest->status !== 'pending') {
+                return ['error' => 'This return request has already been processed.'];
+            }
 
             $order = CustomerOrder::query()
                 ->where('id', $lockedReturnRequest->order_id)
@@ -763,6 +803,9 @@ class CompanyOrderService
 
             if (! $orderItem) {
                 return ['error' => 'The returned order item was not found.'];
+            }
+            if ($orderItem->stock_restored_at || $order->order_status === 'cancelled') {
+                return ['error' => 'This item has already been cancelled or returned.'];
             }
 
             $customer = User::query()
@@ -785,7 +828,7 @@ class CompanyOrderService
             $customer->wallet_balance = round((float) ($customer->wallet_balance ?? 0) + $refundAmount, 2);
             $customer->save();
 
-            $this->restoreInventoryForItem($orderItem);
+            app(\App\Services\EcommerceSaleService::class)->restoreStock($orderItem, true, $refundAmount);
             $this->syncOrderReturnState($order->fresh(['items', 'returnRequests']));
 
             return ['error' => null];
@@ -895,10 +938,28 @@ class CompanyOrderService
                 'status_response' => $pathaoInfo['raw'] ?? null,
             ]);
 
-            $nextLocalStatus = $this->mapPathaoStatus($pathaoStatus, (string) $order->order_status);
-            $order->payment_payload = array_merge($order->payment_payload ?? [], ['courier' => $courierPayload]);
-            $order->order_status = $nextLocalStatus;
-            $order->save();
+            $order = DB::transaction(function () use ($order, $pathaoStatus, $courierPayload) {
+                $locked = CustomerOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+                $nextStatus = $this->mapPathaoStatus($pathaoStatus, (string) $locked->order_status);
+                if (in_array($locked->order_status, ['cancelled', 'returned'], true)) {
+                    $nextStatus = $locked->order_status;
+                } elseif (in_array($nextStatus, ['cancelled', 'returned'], true)) {
+                    if ($locked->payment_status === 'paid') {
+                        // Courier status alone must not issue a customer refund.
+                        $nextStatus = $locked->order_status;
+                    } else {
+                        foreach ($locked->items as $item) {
+                            app(\App\Services\EcommerceSaleService::class)->restoreStock($item);
+                        }
+                        app(\App\Services\EcommerceSaleService::class)->voidSale($locked);
+                        app(CommissionSubscriptionService::class)->voidChargesForOrder($locked->id);
+                    }
+                }
+                $locked->payment_payload = array_merge($locked->payment_payload ?? [], ['courier' => $courierPayload]);
+                $locked->order_status = $nextStatus;
+                $locked->save();
+                return $locked;
+            });
         } catch (\Throwable $exception) {
             $courierPayload = (array) data_get($order->payment_payload, 'courier', []);
             $order->payment_payload = array_merge($order->payment_payload ?? [], [
@@ -953,6 +1014,9 @@ class CompanyOrderService
             'order_no' => (string) $order->order_no,
             'placed_at' => optional($order->placed_at ?? $order->created_at)?->toIso8601String(),
             'order_status' => (string) $order->order_status,
+            'call_confirmation_status' => (string) ($order->call_confirmation_status ?? 'pending'),
+            'call_confirmed_at' => $order->call_confirmed_at?->toIso8601String(),
+            'cancelled_by' => $order->cancelled_by,
             'payment_method' => (string) $order->payment_method,
             'payment_method_label' => $paymentChannel === 'cod' ? 'Cash on Delivery' : (string) $order->payment_method,
             'payment_channel' => $paymentChannel,
@@ -1133,59 +1197,6 @@ class CompanyOrderService
         }
     }
 
-    private function restoreInventoryForItem(CustomerOrderItem $item): void
-    {
-        $quantity = (float) $item->quantity;
-
-        if ($quantity <= 0) {
-            return;
-        }
-
-        if ($item->inventory_item_id) {
-            $inventoryItem = InventoryItem::query()
-                ->withoutGlobalScope('company')
-                ->lockForUpdate()
-                ->find($item->inventory_item_id);
-
-            if ($inventoryItem) {
-                $inventoryItem->quantity = round((float) $inventoryItem->quantity + $quantity, 2);
-                $inventoryItem->save();
-            }
-        }
-
-        if ($item->inventory_id) {
-            $inventory = Inventory::query()
-                ->withoutGlobalScope('company')
-                ->lockForUpdate()
-                ->find($item->inventory_id);
-
-            if ($inventory) {
-                $inventory->quantity = round((float) $inventory->quantity + $quantity, 2);
-                $inventory->save();
-            }
-        }
-
-        if ($item->inventory_item_id) {
-            $channel = SalesChannel::query()
-                ->where('inventory_id', $item->inventory_item_id)
-                ->where('channel_code', 'ONLINE_STORE')
-                ->lockForUpdate()
-                ->first();
-
-            if ($channel) {
-                $channel->quantity = round((float) $channel->quantity + $quantity, 2);
-                $channel->save();
-            } else {
-                SalesChannel::query()->create([
-                    'id' => (string) \Illuminate\Support\Str::uuid(),
-                    'inventory_id' => (string) $item->inventory_item_id,
-                    'channel_code' => 'ONLINE_STORE',
-                    'quantity' => round($quantity, 2),
-                ]);
-            }
-        }
-    }
-
     private function formatCustomer(?User $user, ?UserShipping $shipping = null): ?array
     {
         $userName = $user ? trim(implode(' ', array_filter([(string) $user->first_name, (string) $user->last_name]))) : '';
@@ -1247,27 +1258,21 @@ class CompanyOrderService
 
     private function trackingSteps(string $status): array
     {
-        $statusOrder = [
-            'pending' => 1,
-            'processing' => 2,
-            'shipped' => 3,
-            'delivered' => 4,
-            'returned' => 5,
-            'cancelled' => 0,
-        ];
-
-        $currentStep = $statusOrder[$status] ?? 2;
+        $statusOrder = ['pending' => 1, 'confirmed' => 2, 'processing' => 3,
+            'shipped' => 4, 'delivered' => 5, 'returned' => 5, 'cancelled' => 0];
+        $currentStep = $statusOrder[$status] ?? 1;
 
         return collect([
-            ['id' => 1, 'label' => 'Order Placed'],
-            ['id' => 2, 'label' => 'Processing'],
-            ['id' => 3, 'label' => 'Shipped'],
-            ['id' => 4, 'label' => 'Delivered'],
+            ['id' => 1, 'label' => 'Pending'],
+            ['id' => 2, 'label' => 'Confirmed'],
+            ['id' => 3, 'label' => 'Processing'],
+            ['id' => 4, 'label' => 'Shipped'],
+            ['id' => 5, 'label' => 'Delivered'],
         ])->map(function (array $step) use ($currentStep, $status) {
             return [
                 ...$step,
                 'completed' => $status !== 'cancelled' && $step['id'] <= $currentStep,
-                'current' => $status !== 'cancelled' && $step['id'] === $currentStep,
+                'current' => ! in_array($status, ['cancelled', 'returned'], true) && $step['id'] === $currentStep,
             ];
         })->values()->all();
     }
@@ -1276,6 +1281,7 @@ class CompanyOrderService
     {
         return match ($status) {
             'pending' => 'Order received and waiting for confirmation.',
+            'confirmed' => 'The store has confirmed this order.',
             'processing' => 'The store is preparing this order now.',
             'shipped' => 'The parcel is on the way to the customer.',
             'delivered' => 'This order has been delivered successfully.',

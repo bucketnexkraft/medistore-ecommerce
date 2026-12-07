@@ -25,6 +25,7 @@ interface OrderSummaryProps {
 	onCouponChange?: (couponCode: string | null) => void;
 	onCompleteOrder?: () => void;
 	isSubmitting?: boolean;
+	previewMode?: boolean;
 	shippingContext?: CheckoutDeliverySelection | null;
 	overrideItems?: OrderItem[] | null;
 	overrideTotals?: {
@@ -44,6 +45,7 @@ export function OrderSummary({
 	onCouponChange,
 	onCompleteOrder,
 	isSubmitting = false,
+	previewMode = false,
 	shippingContext = null,
 	overrideItems = null,
 	overrideTotals = null,
@@ -268,7 +270,7 @@ export function OrderSummary({
 
 			<button
 				onClick={onCompleteOrder}
-				disabled={items.length === 0 || isSubmitting}
+				disabled={items.length === 0 || isSubmitting || previewMode}
 				className="w-full cursor-pointer rounded-md bg-primary-blue px-4 py-4 font-semibold text-white transition-colors hover:bg-primary-black disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				{isSubmitting ? submittingLabel : buttonLabel}

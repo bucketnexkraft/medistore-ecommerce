@@ -49,7 +49,7 @@ export function Orders() {
 							orderId: String(order.order_id || ""),
 							date: String(order.date || ""),
 							total: Number(order.total_amount || 0),
-							status: String(order.status || "processing"),
+							status: String(order.status || "pending"),
 							statusLabel: String(order.status_label || ""),
 							paymentMethod: String(order.payment_method || "cod"),
 							paymentStatus: String(order.payment_status || "pending"),
@@ -179,6 +179,8 @@ export function Orders() {
 	const orderFilters = useMemo(
 		() => [
 			{ id: "all", label: "All Orders", count: orders.length },
+			{ id: "pending", label: "Pending", count: orders.filter((order) => order.status === "pending").length },
+			{ id: "confirmed", label: "Confirmed", count: orders.filter((order) => order.status === "confirmed").length },
 			{ id: "processing", label: "Processing", count: orders.filter((order) => order.status === "processing").length },
 			{ id: "shipped", label: "Shipped", count: orders.filter((order) => order.status === "shipped").length },
 			{ id: "delivered", label: "Delivered", count: orders.filter((order) => order.status === "delivered").length },

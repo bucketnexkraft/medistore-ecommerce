@@ -24,6 +24,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        foreach ([
+            \App\Models\CustomerOrder::class,
+            \App\Models\User::class,
+            \App\Models\PayoutRequest::class,
+            \App\Models\OrderReturnRequest::class,
+            \App\Models\ProductReview::class,
+        ] as $model) {
+            $model::observe(\App\Observers\EcommerceActivityObserver::class);
+        }
+
+        \App\Models\CustomerOrder::observe(\App\Observers\OrderCustomerCommunicationObserver::class);
+
         $sectionFiles = glob(app_path('Sections/*Section.php')) ?: [];
 
         foreach ($sectionFiles as $file) {

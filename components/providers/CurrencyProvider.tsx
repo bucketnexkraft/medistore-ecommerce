@@ -32,8 +32,6 @@ const FALLBACK_CURRENCIES: CurrencyOption[] = [
 ];
 
 const DEFAULT_CURRENCY = FALLBACK_CURRENCIES[0];
-const STORAGE_KEY = "arcade-selected-currency";
-
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
 const parseCurrency = (item: { id?: number | string; name?: string; code?: string; symbol?: string; exchange_rate?: number; label?: string; is_default?: boolean } | null | undefined) => {
@@ -99,7 +97,6 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
 				const nextCurrencyFormat = String(configurationSettings?.currency_format ?? basicSettings?.currency_format ?? "left");
 				const nextDefaultCode = String(basicSettings?.currency || configurationSettings?.currency || "").toUpperCase();
 				const nextDefaultSymbol = String(basicSettings?.currency_symbol || configurationSettings?.currency_symbol || DEFAULT_CURRENCY.symbol).trim();
-
 				const preferredCurrency =
 					nextCurrencies.find((item) => item.isDefault) ||
 					nextCurrencies.find((item) => item.code === nextDefaultCode) ||
@@ -121,11 +118,10 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
 		void loadCurrencyConfig();
 	}, []);
 
-	const setSelectedCurrency = useCallback((currency: CurrencyOption) => {
-		setSelectedCurrencyState(currency);
-		if (typeof window !== "undefined") {
-			window.localStorage.setItem(STORAGE_KEY, currency.code);
-		}
+	// Currency is controlled by the company default in the admin panel.
+	// Keep this API for older components, but do not allow storefront overrides.
+	const setSelectedCurrency = useCallback((_currency: CurrencyOption) => {
+		void _currency;
 	}, []);
 
 	const convertAmount = useCallback((amount: number) => {

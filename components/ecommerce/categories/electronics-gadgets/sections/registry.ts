@@ -20,7 +20,6 @@ export const sectionRegistry: ElectronicsSectionRegistry = {
 	"electronics-gadgets-brand-strip-default": { load: () => import("./brand_strip/BrandStripDefault") },
 	"electronics-gadgets-brand-strip-marquee": { load: () => import("./brand_strip/BrandStripMarquee") },
 	"electronics-gadgets-product-filter-default": { load: () => import("./product_filter/ProductFilterDefault") },
-	"electronics-gadgets-product-filter-highlight": { load: () => import("./product_filter/ProductFilterHighlight") },
 	"electronics-gadgets-group-purchase-default": { load: () => import("./group_purchase/GroupPurchaseDefault") },
 	"electronics-gadgets-group-purchase-highlight": { load: () => import("./group_purchase/GroupPurchaseHighlight") },
 	"electronics-gadgets-assistant-luminex": { load: () => import("./assistant/LumiNexAssistant") },

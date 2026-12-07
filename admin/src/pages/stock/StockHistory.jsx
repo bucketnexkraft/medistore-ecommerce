@@ -21,6 +21,7 @@ import { getWarehouse } from "../../api/warehouse";
 import { getSuppliers } from "../../api/supplier";
 import Pagination from "../../components/common/Pagination";
 import { fetchProductOptions } from "../../api/products";
+import { getproductSettings } from "../../api/productSettings";
 import { formatPrice } from "../../hooks/currency";
 import { hasPermission } from "../../utils/permissions";
 import noImage from "../../../public/images/no-images/no-img.jpg";
@@ -40,6 +41,7 @@ export default function StockHistory() {
     const accessToken = useSelector((state) => state.auth.accessToken);
     const { data: preferenceData } = useSelector((state) => state.preferences);
     const stockTrackingEnabled = ![false, 0, "0", "false"].includes(preferenceData?.stock_tracking_enabled);
+    const [stockInEnabled, setStockInEnabled] = useState(false);
 
     // Filters & Search
     const [filters, setFilters] = useState(emptyFilters);
@@ -164,6 +166,18 @@ export default function StockHistory() {
         }
     }, [accessToken]);
 
+    const fetchFeatureSettings = useCallback(async () => {
+        try {
+            const result = await getproductSettings(accessToken);
+            const preferences = result?.data?.preferences || [];
+            setStockInEnabled(preferences.some(
+                (preference) => preference.code === "ftr_stock_in" && preference.is_active
+            ));
+        } catch {
+            setStockInEnabled(false);
+        }
+    }, [accessToken]);
+
     // ==============================================================
     // 3. EFFECTS
     // ==============================================================
@@ -175,7 +189,8 @@ export default function StockHistory() {
         fetchWarehouses();
         fetchSuppliers();
         fetchFilterSelect();
-    }, [fetchWarehouses, fetchSuppliers, fetchFilterSelect]);
+        fetchFeatureSettings();
+    }, [fetchWarehouses, fetchSuppliers, fetchFilterSelect, fetchFeatureSettings]);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -548,7 +563,7 @@ export default function StockHistory() {
                     <div className="flex flex-wrap gap-2">
                         <button onClick={exportToExcel} className="inline-flex h-12 items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 text-sm font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100"><FaFileExcel />Export</button>
                         <button onClick={copyToClipboard} className="inline-flex h-12 items-center gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-5 text-sm font-semibold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100"><PiCopy size={18} />Copy</button>
-                        {stockTrackingEnabled && hasPermission("stock-in.create") && (
+                        {stockInEnabled && stockTrackingEnabled && hasPermission("stock-in.create") && (
                             <Link to="/purchases/create" className="inline-flex h-12 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 text-sm font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100">
                                 <PiPlus /> Stock In
                             </Link>

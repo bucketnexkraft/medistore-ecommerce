@@ -48,13 +48,22 @@ class DynamicMailService
         $emailConfig = $this->getEmailConfiguration();
         $method = strtolower((string) ($emailConfig['email_method'] ?? 'php'));
 
-        // php mail fallback in this project does not support attachment easily
-        // use dynamic transport for attachment sending.
         if ($method === 'php') {
-            $this->applyDynamicMailConfig($emailConfig);
-        } else {
-            $this->applyDynamicMailConfig($emailConfig);
+            $fromAddress = (string) ($emailConfig['email_send_from'] ?? config('mail.from.address'));
+            $boundary = 'arcade_'.bin2hex(random_bytes(16));
+            $safeName = str_replace(["\r", "\n", '"', '\\'], '', basename($attachmentName));
+            $headers = "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"{$boundary}\"\r\n";
+            if ($fromAddress !== '') {
+                $headers .= "From: {$fromAddress}\r\n";
+            }
+            $body = "--{$boundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                .chunk_split(base64_encode($htmlBody))
+                ."--{$boundary}\r\nContent-Type: {$mime}; name=\"{$safeName}\"\r\n"
+                ."Content-Disposition: attachment; filename=\"{$safeName}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                .chunk_split(base64_encode($attachmentBinary))."--{$boundary}--\r\n";
+            return mail($toEmail, $subject, $body, $headers);
         }
+        $this->applyDynamicMailConfig($emailConfig);
 
         Mail::html($htmlBody, function (Message $message) use ($toEmail, $subject, $attachmentBinary, $attachmentName, $mime) {
             $message

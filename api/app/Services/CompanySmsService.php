@@ -13,9 +13,11 @@ class CompanySmsService
     private const PROVIDER_BULK_SMS_BD = 'bulk_sms_bd';
 
     private const DEFAULT_TEMPLATES = [
-        'order_confirmation' => 'Hello {{customer_name}}, your order #{{order_id}} has been confirmed. Total: {{order_total}}. - {{shop_name}}',
+        'order_confirmation' => 'Hello {{customer_name}}, your order #{{order_id}} has been placed. Total: {{order_total}}. - {{shop_name}}',
         'order_shipped' => 'Hello {{customer_name}}, your order #{{order_id}} is on the way. Tracking: {{tracking_number}}. - {{shop_name}}',
         'order_delivered' => 'Hello {{customer_name}}, your order #{{order_id}} has been delivered successfully. Thank you for shopping with {{shop_name}}.',
+        'order_status_updated' => 'Hello {{customer_name}}, your order #{{order_id}} is now {{order_status}}. - {{shop_name}}',
+        'order_payment_updated' => 'Hello {{customer_name}}, payment for order #{{order_id}} is now {{payment_status}}. - {{shop_name}}',
         'otp_verification' => 'Your {{shop_name}} verification code is {{otp_code}}. This code will expire in {{otp_expiry_minutes}} minutes.',
     ];
 
@@ -32,6 +34,15 @@ class CompanySmsService
     public function sendOrderDelivered(CustomerOrder $order): bool
     {
         return $this->sendOrderTemplate($order, 'order_delivered');
+    }
+
+    public function sendOrderStatusUpdated(CustomerOrder $order): bool
+    {
+        return match ((string) $order->order_status) {
+            'shipped' => $this->sendOrderShipped($order),
+            'delivered' => $this->sendOrderDelivered($order),
+            default => $this->sendOrderTemplate($order, 'order_status_updated'),
+        };
     }
 
     public function sendOtpVerification(?Company $company, ?string $phone, string $otpCode, int $expiryMinutes): bool
@@ -68,6 +79,8 @@ class CompanySmsService
             'order_id' => (string) $order->order_no,
             'order_total' => number_format((float) $order->total_amount, 2, '.', ''),
             'tracking_number' => $this->resolveTrackingNumber($order),
+            'order_status' => \Illuminate\Support\Str::headline((string) $order->order_status),
+            'payment_status' => \Illuminate\Support\Str::headline((string) $order->payment_status),
             'shop_name' => $this->resolveShopName($company),
             'otp_code' => '',
             'otp_expiry_minutes' => '',

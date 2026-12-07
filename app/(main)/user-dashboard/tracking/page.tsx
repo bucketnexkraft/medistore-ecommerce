@@ -6,7 +6,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { Order } from "@/data/user-dashboard-data";
 import { extractApiError, getAuthHeaders } from "@/lib/auth";
 import { apiFetch } from "@/lib/api-client";
-import { Check, CircleDashed, Clock, MapPin, PackageCheck, Receipt, Search, Truck } from "lucide-react";
+import { Check, Clock, MapPin, PackageCheck, Receipt, Search, Truck } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
@@ -61,7 +61,7 @@ export default function TrackingPage() {
 							orderId: String(order.order_id || ""),
 							date: String(order.date || ""),
 							total: Number(order.total_amount || 0),
-							status: String(order.status || "processing"),
+							status: String(order.status || "pending"),
 							statusLabel: String(order.status_label || ""),
 							paymentMethod: String(order.payment_method || "cod"),
 							paymentStatus: String(order.payment_status || "pending"),
@@ -362,19 +362,19 @@ function TrackingDetails({ order, orders }: { order: Order; orders: Order[] }) {
 
 			<div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
 				<h3 className="text-xl font-bold text-primary-black">Package Status</h3>
-				<div className="mt-6 grid gap-4 md:grid-cols-4">
+				<div className="mt-6 grid gap-4 md:grid-cols-5">
 					{steps.map((step) => (
 						<div key={step.id} className="rounded-xl border border-gray-200 p-4">
 							<div
 								className={`flex h-12 w-12 items-center justify-center rounded-full ${
-									step.completed ? "bg-primary-blue text-white" : step.current ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-primary-body"
+									step.completed ? "bg-primary-blue text-white" : step.current ? "bg-amber-100 text-amber-700" : "bg-amber-100 text-amber-700"
 								}`}
 							>
-								{step.completed ? <Check size={18} /> : step.current ? <Clock size={18} /> : <CircleDashed size={18} />}
+								{step.completed ? <Check size={18} /> : step.current ? <Clock size={18} /> : <Clock size={18} />}
 							</div>
 							<p className="mt-4 font-semibold text-primary-black">{step.label}</p>
 							<p className="mt-2 text-sm text-primary-body">
-								{step.completed ? "Completed" : step.current ? "Current step" : "Waiting"}
+								{step.completed ? "Completed" : step.current ? "Current step" : "Pending"}
 							</p>
 						</div>
 					))}
