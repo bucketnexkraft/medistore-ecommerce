@@ -9,8 +9,9 @@ The deployable applications are:
 | Storefront | `./` | `https://medistore.nexkraft.com` | Next.js on the storefront VPS |
 | Admin | built `admin/dist` files | `https://medistoreadmin.nexkraft.com` | Static website |
 | API | contents of `api` | `https://medistoreapi.nexkraft.com` | PHP/Laravel site |
+| Landing | exported `landing/out` files | `https://medistorelanding.nexkraft.com` | Static website |
 
-The `landing` directory is not built or deployed.
+The landing document root is configured in the workflow for medistorelanding.nexkraft.com. GitHub Actions exports the landing app with `npm run build:static` and uploads `landing/out` to the landing website document root.
 
 ## 1. GitHub repository settings
 
@@ -20,7 +21,7 @@ In the **source** repository (`OrFactor/Arcade`), create this Actions secret:
 | --- | --- |
 | `TARGET_REPO_TOKEN` | Fine-grained token scoped to `bucketnexkraft/medistore-ecommerce`, with Contents read/write and permission to update workflow files |
 
-The synchronization excludes `landing`, the three real `.env` files, database dumps (`*.sql`, `*.sql.gz`, `*.dump`), log files, and Git metadata. It creates ordinary commits in the target branch and never force-pushes.
+The synchronization excludes environment files from root, admin, API, and landing, database dumps (`*.sql`, `*.sql.gz`, `*.dump`), log files, and Git metadata. It creates ordinary commits in the target branch and never force-pushes.
 
 In the **target** repository (`bucketnexkraft/medistore-ecommerce`), create these repository variables under **Settings → Secrets and variables → Actions → Variables**:
 
@@ -43,11 +44,11 @@ Create these secrets in the **target** repository:
 | `HOSTINGER_SSH_USER` | Hostinger SSH username |
 | `HOSTINGER_SSH_PRIVATE_KEY` | Private key authorized by the Hostinger account |
 
-The workflow uses the GitHub `production` environment for the API/admin deployment. The four `PRODUCTION_*` values must remain **repository variables** because the build jobs do not use that environment. The four `HOSTINGER_SSH_*` values may be repository secrets or secrets in the `production` environment. The two `HOSTINGER_*_DEPLOY_PATH` values may be repository variables or variables in that environment; using the repository locations for all values is the simplest setup.
+The workflow uses the GitHub `production` environment for the API, admin, and landing deployments. The `PRODUCTION_*` values must remain **repository variables** because the build jobs do not use that environment. The four `HOSTINGER_SSH_*` values may be repository secrets or secrets in the `production` environment. The `HOSTINGER_*_DEPLOY_PATH` values may be repository variables or variables in that environment; using the repository locations for all values is the simplest setup.
 
 ## 2. Storefront VPS
 
-The target repository builds the storefront as a standalone Next.js server and deploys it to a separate VPS. The API and admin remain on Hostinger. Create these secrets in `bucketnexkraft/medistore-ecommerce`:
+The target repository builds the storefront as a standalone Next.js server and deploys it to a separate VPS. The API, admin, and landing remain on Hostinger. Create these secrets in `bucketnexkraft/medistore-ecommerce`:
 
 | Secret | Purpose |
 | --- | --- |
@@ -203,7 +204,7 @@ The Kawsar storefront company must keep `medistore.nexkraft.com` as its `domain`
 
 ## 7. DNS and health checks
 
-Point `medistore.nexkraft.com` to the storefront VPS. Keep `medistoreapi.nexkraft.com` and `medistoreadmin.nexkraft.com` pointed to Hostinger. Enable SSL on all three services before the first production test. After deployment, verify:
+Point `medistore.nexkraft.com` to the storefront VPS. Keep `medistoreapi.nexkraft.com`, `medistoreadmin.nexkraft.com`, and `medistorelanding.nexkraft.com` pointed to Hostinger. Enable SSL on all four services before the first production test. After deployment, verify:
 
 ```text
 https://medistoreapi.nexkraft.com/api/v1/install-status
@@ -211,4 +212,4 @@ https://medistoreadmin.nexkraft.com/login
 https://medistore.nexkraft.com/
 ```
 
-Do not connect the `landing` directory to a Hostinger website.
+After **Deploy landing to Hostinger** succeeds, verify the landing home page and a nested route such as `https://medistorelanding.nexkraft.com/plans/free/`.
